@@ -107,8 +107,8 @@ button:active,.contact a:active{transform:scale(.97)}
 .hint{display:none}
 @media(max-width:760px){
  main{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
- #tabs{position:fixed;top:auto;bottom:0;left:0;right:0;width:auto;display:grid;grid-template-columns:repeat(5,1fr);gap:0;padding:4px 4px calc(4px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);box-shadow:0 -4px 14px #0d5c631a;overflow:visible}
- #tabs button{width:auto;border:0;padding:6px 2px;font-size:11px;line-height:1.25;text-align:center;min-height:52px}
+ #tabs{position:fixed;top:auto;bottom:0;left:0;right:0;width:auto;display:grid;grid-template-columns:repeat(6,1fr);gap:0;padding:4px 4px calc(4px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);box-shadow:0 -4px 14px #0d5c631a;overflow:visible}
+ #tabs button{width:auto;border:0;padding:6px 2px;font-size:10px;line-height:1.25;text-align:center;min-height:52px}
  #tabs button i{display:block;font-size:19px}
  #daybar:empty{display:none}#daybar select{width:100%}
  .hint{display:block;margin:0 0 8px;color:#5b7a80;font-size:12px}
@@ -132,6 +132,12 @@ button:active,.contact a:active{transform:scale(.97)}
  .today tr.fold:not(.open) td:nth-child(1)::before,.today tr.fold:not(.open) td:nth-child(2)::before{display:none}
  .today .phone{width:130px}.today .contact{margin:0 0 0 6px;display:inline-flex}
 }
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;background:#fff;border-radius:14px;padding:14px;box-shadow:0 2px 8px #0d5c6312;margin-bottom:10px;align-items:end}
+.form label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:#5b7a80}
+.form input{font:inherit;color:#16323a;padding:8px 10px;border-radius:9px;border:1px solid var(--line);width:100%;min-width:0;background:#fff}
+.loans table{white-space:normal}.acts{display:inline-flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.temp{display:block;color:#2f5fb3;font-weight:700;padding:0 8px}
+@media(max-width:760px){.form{grid-template-columns:1fr}.form input{font-size:16px}}
 </style>
 </head>
 <body>
@@ -254,6 +260,7 @@ function buildCars(){
 function prune(){
   const last=Object.keys(S.days).sort().pop();if(!last)return 0;
   const c=new Date(last+"T00:00:00Z");c.setUTCMonth(c.getUTCMonth()-6);const cut=c.toISOString().slice(0,10);
+  if(S.loans)S.loans=S.loans.filter(l=>!l.back||l.back>=cut);
   const old=Object.keys(S.days).filter(d=>d<cut);old.forEach(d=>delete S.days[d]);
   for(const id in S.unknown||{})if(S.unknown[id].d<cut)delete S.unknown[id];
   return old.length;
@@ -406,7 +413,7 @@ const download=(name,sheets)=>saveBlob(name,xlsxBlob(sheets));
 
 /* ---------- giao diện ---------- */
 let tab="today",filter="r";
-const TABS={today:"📞 Cần gọi",period:"📊 Cộng dồn kỳ",zalo:"💬 Tin nhắn Zalo",cars:"🚗 Báo cáo xe",wallet:"💳 Ví âm RTO"};
+const TABS={today:"📞 Cần gọi",period:"📊 Cộng dồn kỳ",zalo:"💬 Tin nhắn Zalo",cars:"🚗 Báo cáo xe",loan:"🔁 Giao xe tạm",wallet:"💳 Ví âm RTO"};
 const LV={r:"Gọi ngay",y:"Cần nhắc",g:"Đạt",o:"Nghỉ",t:"RTO"};
 function render(){
   $("#s-roster").textContent=Object.keys(S.roster).length?`${Object.keys(S.roster).length} tài xế`:"Chọn hoặc kéo file danh sách tài xế";
@@ -421,6 +428,7 @@ function render(){
   if($("#day")){$("#day").value=S.sel;$("#day").onchange=e=>{S.sel=e.target.value;save();render()}}
   if(tab==="cars")return renderCars();
   if(tab==="wallet")return renderWallet();
+  if(tab==="loan")return renderLoans();
   if(!dates.length){$("#view").innerHTML="<p>Nạp file ở ô 1 rồi ô 2 để xem kết quả.</p>";return}
   ({today:renderToday,period:renderPeriod,zalo:renderZalo})[tab](S.sel);
 }
@@ -564,6 +572,67 @@ function renderWallet(){
   $("#view").querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{const items={...w.items};delete items[b.dataset.x];S.wallet={day:w.day,items};save();render()});
   $("#view").querySelectorAll("[data-c]").forEach(b=>b.onclick=async()=>{await copy(walletMsg(w.day,w.items[b.dataset.c]));b.textContent="✔ Đã chép"});
 }
+/* ---------- giao xe tạm ---------- */
+const todayIso=()=>new Date().toLocaleDateString("sv");
+const loanState=l=>l.back?"done":l.from>todayIso()?"next":l.to&&l.to<todayIso()?"late":"now";
+const LOAN={now:["g","Đang giao"],late:["r","Quá hạn, chưa trả"],next:["y","Sắp giao"],done:["b","Đã trả"]};
+const overlap=(a,b)=>a.from<=(b.back||b.to||"9999")&&b.from<=(a.back||a.to||"9999");
+const loanMsg=l=>`Chào anh/chị ${l.temp}. Em giao tạm xe ${l.plate}${l.owner?` (của tài xế ${l.owner})`:""} cho anh/chị chạy từ ngày ${dmy(l.from)}${l.to?` đến hết ngày ${dmy(l.to)}`:" đến khi có thông báo mới"}. Anh/chị kiểm tra tình trạng xe trước khi nhận và báo lại em nhé.`;
+const loanPhone=l=>l.phone?`<span class="contact"><a href="tel:${l.phone}">📞 Gọi</a><a href="https://zalo.me/${l.phone}" target="_blank" rel="noopener" data-lz="${l.n}">💬 Zalo</a></span>`:"";
+let loanShow="open";
+function renderLoans(){
+  if(!Object.keys(S.roster).length){$("#view").innerHTML="<p>Nạp danh sách tài xế ở ô 1 trước.</p>";return}
+  S.loans??=[];
+  const ids=Object.keys(S.roster);
+  const cars={};ids.forEach(id=>{const plate=plateOf(id);if(plate)(cars[key(plate)]??={plate,owners:[]}).owners.push(S.roster[id].ten)});
+  const carLabel=c=>`${c.plate} - ${c.owners.join(" / ")}`,drvLabel=id=>`${S.roster[id].ten} - ${id}`;
+  /* gợi ý: tài xế nghỉ theo ngày công đang chọn */
+  const off=S.days[S.sel]?todayList(S.sel).filter(x=>x.lv==="o"&&plateOf(x.id)):[];
+  const order={late:0,now:1,next:2,done:3};
+  const list=S.loans.filter(l=>loanShow==="all"||loanState(l)!=="done").sort((a,b)=>order[loanState(a)]-order[loanState(b)]||b.from.localeCompare(a.from));
+  $("#view").innerHTML=`<div class="form">
+   <label>Xe cần giao<input type="search" id="lcar" list="lcars" placeholder="Gõ biển số hoặc tên chủ xe"></label>
+   <label>Tài xế nhận tạm<input type="search" id="ldrv" list="ldrvs" placeholder="Gõ tên hoặc mã SAP"></label>
+   <label>Số điện thoại người nhận<input type="search" id="lphone" inputmode="tel" placeholder="không bắt buộc"></label>
+   <label>Từ ngày<input type="date" id="lfrom" value="${todayIso()}"></label>
+   <label>Đến ngày<input type="date" id="lto"></label>
+   <label>Lý do<input type="search" id="lwhy" list="lwhys" placeholder="Chủ xe nghỉ phép..."></label>
+   <button id="ladd" class="main">🔁 Giao xe</button></div>
+   <datalist id="lcars">${Object.values(cars).map(c=>`<option value="${esc(carLabel(c))}">`).join("")}</datalist>
+   <datalist id="ldrvs">${ids.map(id=>`<option value="${esc(drvLabel(id))}">`).join("")}</datalist>
+   <datalist id="lwhys"><option value="Chủ xe nghỉ phép"><option value="Chủ xe nghỉ ốm"><option value="Chủ xe nghỉ không lương"><option value="Xe chính đang sửa"></datalist>
+   ${off.length?`<details><summary><b>${off.length} xe có tài xế nghỉ ngày ${dmy(S.sel)}</b> (bấm để chọn nhanh)</summary><div class="bar">${off.map(x=>`<button data-off="${x.id}">${esc(plateOf(x.id))} · ${esc(S.roster[x.id].ten)}</button>`).join("")}</div></details>`:""}
+   <div class="bar">${[["open","Chưa trả"],["all","Tất cả"]].map(([k,v])=>`<button data-ls="${k}" class="${k===loanShow?"on":""}">${v}</button>`).join("")}<button id="lx">Xuất Excel</button><b>${S.loans.filter(l=>["now","late"].includes(loanState(l))).length} xe đang giao tạm</b></div>`+
+   tableHtml(["Tình trạng","Xe","Người nhận","Thời gian","Lý do",""],list.map(l=>{const st=loanState(l);return `<tr><td><span class="tag ${LOAN[st][0]}">${LOAN[st][1]}</span></td><td><span><b>${esc(l.plate)}</b><br><small>${esc(l.owner)}</small></span></td><td><span>${esc(l.temp)}${loanPhone(l)}</span></td><td>${dmy(l.from)} → ${l.back?dmy(l.back):l.to?dmy(l.to):"chưa hẹn"}</td><td>${esc(l.why)}</td><td><span class="acts"><button data-lc="${l.n}">📋 Tin nhắn</button>${st==="done"?"":`<button data-lb="${l.n}" class="main">${st==="next"?"Huỷ":"Trả xe"}</button>`}<button data-ld="${l.n}">✕</button></span></td></tr>`})).replace('class="box"','class="box loans"');
+  const byN=n=>S.loans.find(l=>l.n===+n),redo=()=>{save();render()};
+  $("#view").querySelectorAll("[data-off]").forEach(b=>b.onclick=()=>{const c=cars[key(plateOf(b.dataset.off))];$("#lcar").value=carLabel(c);$("#lwhy").value="Chủ xe nghỉ";$("#lfrom").value=S.sel>todayIso()?S.sel:todayIso();$("#ldrv").focus()});
+  $("#ldrv").onchange=()=>{const id=ids.find(i=>drvLabel(i)===$("#ldrv").value);if(id&&S.phones[id])$("#lphone").value=S.phones[id]};
+  $("#ladd").onclick=()=>{
+    const cv=$("#lcar").value.trim(),dv=$("#ldrv").value.trim(),from=$("#lfrom").value,to=$("#lto").value,rawPhone=$("#lphone").value.trim();
+    const car=Object.values(cars).find(c=>carLabel(c)===cv||key(c.plate)===key(cv));
+    if(!car&&!/^\d{2}[a-z]{1,2}\d{4,5}$/.test(key(cv))){say("⚠ Chọn xe trong danh sách gợi ý, hoặc gõ đúng biển số.");return}
+    if(!dv){say("⚠ Chưa chọn người nhận xe.");return}
+    if(!from){say("⚠ Chưa chọn ngày giao.");return}
+    if(to&&to<from){say("⚠ Ngày trả đang sớm hơn ngày giao.");return}
+    if(rawPhone&&!phoneOf(rawPhone)){say("⚠ Số điện thoại chưa đúng.");return}
+    const id=ids.find(i=>drvLabel(i)===dv||i===dv);
+    const l={n:Date.now(),plate:car?car.plate:cv.toUpperCase(),owner:car?car.owners.join(" / "):"",tempId:id||"",temp:id?S.roster[id].ten:dv,phone:phoneOf(rawPhone),from,to,why:$("#lwhy").value.trim(),back:""};
+    const same=S.loans.filter(o=>!o.back&&overlap(o,l));
+    if(same.some(o=>key(o.plate)===key(l.plate))){say(`⚠ Xe ${l.plate} đã giao tạm cho người khác trong thời gian này. Bấm "Trả xe" lượt cũ trước.`);return}
+    const busy=same.find(o=>l.tempId?o.tempId===l.tempId:key(o.temp)===key(l.temp));
+    if(busy&&!confirm(`${l.temp} đang được giao tạm xe ${busy.plate} trong thời gian này. Vẫn giao thêm xe ${l.plate}?`))return;
+    S.loans.push(l);say(`Đã ghi: giao xe ${l.plate} cho ${l.temp}.`);redo()};
+  $("#view").querySelectorAll("[data-ls]").forEach(b=>b.onclick=()=>{loanShow=b.dataset.ls;render()});
+  $("#view").querySelectorAll("[data-lc]").forEach(b=>b.onclick=async()=>{await copy(loanMsg(byN(b.dataset.lc)));b.textContent="✔ Đã chép"});
+  $("#view").querySelectorAll("[data-lz]").forEach(a=>a.addEventListener("click",()=>{copy(loanMsg(byN(a.dataset.lz)));say("Đã chép tin nhắn, sang Zalo anh chỉ cần dán.")}));
+  $("#view").querySelectorAll("[data-lb]").forEach(b=>b.onclick=()=>{const l=byN(b.dataset.lb);
+    if(loanState(l)==="next"){if(confirm(`Huỷ lượt giao xe ${l.plate} cho ${l.temp}?`)){S.loans=S.loans.filter(o=>o!==l);redo()}return}
+    if(confirm(`${l.temp} đã trả xe ${l.plate} hôm nay?`)){l.back=todayIso();redo()}});
+  $("#view").querySelectorAll("[data-ld]").forEach(b=>b.onclick=()=>{const l=byN(b.dataset.ld);if(confirm(`Xoá hẳn dòng giao xe ${l.plate} cho ${l.temp}?`)){S.loans=S.loans.filter(o=>o!==l);redo()}});
+  $("#lx").onclick=()=>download(`giao-xe-tam-${todayIso()}.xlsx`,[{name:"Giao xe tạm",rows:[["Tình trạng","Biển số","Chủ xe","Người nhận","Số điện thoại","Từ ngày","Hẹn trả","Đã trả ngày","Lý do"],
+    ...S.loans.map(l=>[LOAN[loanState(l)][1],l.plate,l.owner,l.temp,l.phone,dmy(l.from),l.to?dmy(l.to):"",l.back?dmy(l.back):"",l.why])]}]);
+}
+
 let carSheet=0,carF={q:""};
 function renderCars(){
   if(!Object.keys(S.roster).length){$("#view").innerHTML="<p>Nạp danh sách tài xế ở ô 1 trước.</p>";return}
@@ -577,7 +646,7 @@ function renderCars(){
   const st=col("Trạng thái cấp 3"),sum={};s.rows.forEach(r=>{if(r[st])sum[r[st]]=(sum[r[st]]||0)+1});
   const field=(r,i,c)=>`<input class="s" data-r="${i}" data-c="${c}" value="${esc(r[c])}" placeholder="${esc(s.head[c])}" title="${esc(s.head[c])}">`;
   const pick=(r,i,c)=>`<select data-r="${i}" data-c="${c}" title="${esc(s.head[c])}">${["",...opts(c)].map(o=>`<option value="${esc(o)}"${String(r[c])===String(o)?" selected":""}>${esc(o)||"(trống)"}</option>`).join("")}</select>`;
-  const row=(r,i)=>`<tr class="fold" data-i="${i}"><td></td><td><span><b>${esc(r[plateCol])}</b><br><small>${esc(r[modelCol])}</small></span></td><td><div class="stack"><textarea rows="1" data-r="${i}" data-c="${driver}" placeholder="(chưa có tài xế)">${esc(r[driver])}</textarea></div></td><td><div class="stack">${extra.map(c=>field(r,i,c)).join("")}</div></td><td><div class="stack">${status.map(c=>pick(r,i,c)).join("")}</div></td><td><button data-del="${i}" title="Xoá xe này">✕</button></td></tr>`;
+  const row=(r,i)=>`<tr class="fold" data-i="${i}"><td></td><td><span><b>${esc(r[plateCol])}</b><br><small>${esc(r[modelCol])}</small></span></td><td><div class="stack"><textarea rows="1" data-r="${i}" data-c="${driver}" placeholder="(chưa có tài xế)">${esc(r[driver])}</textarea>${(S.loans||[]).filter(l=>key(l.plate)===key(r[plateCol])&&["now","late"].includes(loanState(l))).map(l=>`<small class="temp">🔁 Giao tạm: ${esc(l.temp)}</small>`).join("")}</div></td><td><div class="stack">${extra.map(c=>field(r,i,c)).join("")}</div></td><td><div class="stack">${status.map(c=>pick(r,i,c)).join("")}</div></td><td><button data-del="${i}" title="Xoá xe này">✕</button></td></tr>`;
   $("#view").innerHTML=`<div class="bar">${S.cars.map((t,i)=>`<button data-s="${i}" class="${t===s?"on":""}">${esc(t.name)} (${t.rows.length})</button>`).join("")}<button id="addcar">+ Thêm xe</button><button id="x" class="main">Xuất báo cáo Excel</button></div>
   <div class="cards">${Object.entries(sum).map(([k,v])=>`<div class="card click${carF[st]===k?" on":""}" data-card="${esc(k)}">${esc(k)}<b>${v}</b></div>`).join("")}</div>
   <div class="bar"><input type="search" id="q" placeholder="🔍 Tìm biển số hoặc tài xế" size="28" value="${esc(carF.q)}">${filters.map(c=>`<select data-fc="${c}"><option value="">${esc(s.head[c])}: tất cả</option>${opts(c).map(o=>`<option value="${esc(o)}"${carF[c]===String(o)?" selected":""}>${esc(o)}</option>`).join("")}</select>`).join("")}<button id="clr">Bỏ lọc</button><b id="cnt"></b></div>`+
@@ -632,6 +701,7 @@ function backupSheets(){
     ...(S.carsGen?S.cars.map(t=>({name:"Xe - "+t.name,rows:[t.head,...t.rows]})):[]),
     {name:"Ví âm",rows:[["Ngày","Mã SAP","Họ tên","Số tiền âm"],...Object.entries(S.wallet?.items||{}).map(([id,v])=>[S.wallet.day,id,name(id),v])]},
     {name:"Ngoài danh sách",rows:[["Mã SAP","Họ tên","Biển số","Ngày","Doanh số"],...Object.values(S.unknown||{}).map(o=>[o.id,o.ten,o.bks,o.d,o.ds])]},
+    {name:"Giao xe tạm",rows:[["Mã lượt","Biển số","Chủ xe","Mã SAP người nhận","Người nhận","Số điện thoại","Từ ngày","Hẹn trả","Đã trả ngày","Lý do"],...(S.loans||[]).map(l=>[String(l.n),l.plate,l.owner,l.tempId,l.temp,l.phone,l.from,l.to,l.back,l.why])]},
     {name:"Cài đặt",rows:[["Mục","Giá trị"],["Hệ số khoán",S.k],["Ngưỡng đỏ %",S.low],["Ngày sao lưu",S.backupAt]]}];
   return sheets;
 }
@@ -658,6 +728,7 @@ async function readBackup(file){
       o.cars.push({name:n.slice(5),head:Array.from(head),rows:rest.map(r=>Array.from(head,(_,i)=>r[i]??""))})}}
   for(const[d,id,,v]of await rows("Ví âm"))if(text(id)){o.wallet??={day:anyDate(d),items:{}};o.wallet.items[text(id)]=num(v)}
   for(const[id,ten,bks,d,ds]of await rows("Ngoài danh sách"))if(text(id))o.unknown[text(id)]={id:text(id),ten:text(ten),bks:text(bks),d:anyDate(d),ds:num(ds)};
+  o.loans=(await rows("Giao xe tạm")).filter(r=>text(r[1])).map((r,i)=>({n:num(r[0])||i+1,plate:text(r[1]),owner:text(r[2]),tempId:text(r[3]),temp:text(r[4]),phone:phoneOf(text(r[5])),from:anyDate(r[6])||"",to:anyDate(r[7])||"",back:anyDate(r[8])||"",why:text(r[9])}));
   for(const[k,v]of await rows("Cài đặt")){
     if(k==="Hệ số khoán")o.k=num(v)||0.85;
     if(k==="Ngưỡng đỏ %")o.low=num(v);

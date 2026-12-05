@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Check công tài xế</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#0d5c63">
+<meta name="apple-mobile-web-app-title" content="Check công">
 <style>
 :root{--teal:#0f9d9a;--dark:#0d5c63;--bg:#f3f8f8;--line:#dbe8e8;--red:#e5484d;--yel:#c98a00;--grn:#1f9d55}
 *{box-sizing:border-box}
@@ -100,6 +105,7 @@ details{margin-top:16px;color:#4d6b71}
  <label class="drop" data-k="roster"><b>1. Danh sách tài xế của anh</b><span id="s-roster"></span><input type="file" accept=".xlsx"></label>
  <label class="drop" data-k="data"><b>2. File công xuất hằng ngày</b><span id="s-data"></span><input type="file" accept=".xlsx" multiple></label>
 </div>
+<div class="bar"><button id="inst" class="main" hidden>📲 Cài ứng dụng</button><button id="bk">💾 Sao lưu</button><button id="rs">♻ Khôi phục</button><input type="file" id="rsf" accept=".json" hidden><span id="bkinfo"></span></div>
 <div id="msg"></div>
 <div class="layout"><nav id="tabs"></nav><div id="content"><div id="view"></div></div></div>
 <details><summary><b>Cách app đang chấm (anh kiểm tra và sửa)</b></summary>
@@ -114,8 +120,13 @@ details{margin-top:16px;color:#4d6b71}
 const $=s=>document.querySelector(s);
 const KEY="checkcong.v1";
 let S={roster:{},days:{},cars:null,phones:{},k:0.85,low:50};
-try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||"{}"))}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){say("Không lưu được vào trình duyệt: "+e.message)}};
+/* nén số liệu ngày thành mảng cho đỡ tốn bộ nhớ; vẫn đọc được kiểu lưu cũ */
+const F=["bks","model","mh","ma","ten","ds","cong","ar","cr","cuoc","online"];
+const mapDays=(days,fn)=>Object.fromEntries(Object.entries(days||{}).map(([d,day])=>[d,Object.fromEntries(Object.entries(day).map(([id,r])=>[id,fn(r)]))]));
+const unpack=o=>({...o,days:mapDays(o.days,r=>Array.isArray(r)?Object.fromEntries(F.map((k,i)=>[k,r[i]])):r)});
+const pack=o=>JSON.stringify({...o,days:mapDays(o.days,r=>F.map(k=>r[k]))});
+try{Object.assign(S,unpack(JSON.parse(localStorage.getItem(KEY)||"{}")))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,pack(S))}catch(e){say("Không lưu được vào trình duyệt: "+e.message)}};
 const say=t=>$("#msg").textContent=t;
 const esc=v=>String(v??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const money=v=>Math.round(v).toLocaleString("vi-VN");
@@ -200,6 +211,15 @@ function buildCars(){
   S.carsGen=1;
 }
 
+/* tự xoá số liệu ngày cũ hơn 6 tháng, tính từ ngày mới nhất đã nạp */
+function prune(){
+  const last=Object.keys(S.days).sort().pop();if(!last)return 0;
+  const c=new Date(last+"T00:00:00Z");c.setUTCMonth(c.getUTCMonth()-6);const cut=c.toISOString().slice(0,10);
+  const old=Object.keys(S.days).filter(d=>d<cut);old.forEach(d=>delete S.days[d]);
+  for(const id in S.unknown||{})if(S.unknown[id].d<cut)delete S.unknown[id];
+  return old.length;
+}
+
 /* ---------- nạp file ---------- */
 const load={
  async roster(files){
@@ -259,7 +279,9 @@ Không còn trong danh sách ${gone.length}: ${names(gone,old)}.`;
   mine.delete("");
   S.unknown??={};const found=new Set();
   for(const o of others){if(!mine.has(key(o.bks)))continue;found.add(o.id);if(!S.unknown[o.id]||S.unknown[o.id].d<=o.d)S.unknown[o.id]=o}
-  return `Đã nạp ${dates.size} ngày, ${kept} dòng của tài xế anh (bỏ qua ${skipped} dòng người khác).`+(found.size?`
+  const dropped=prune();
+  return (dropped?`Đã tự xoá ${dropped} ngày cũ hơn 6 tháng.
+`:"")+`Đã nạp ${dates.size} ngày, ${kept} dòng của tài xế anh (bỏ qua ${skipped} dòng người khác).`+(found.size?`
 ⚠ Có ${found.size} người ngoài danh sách chạy xe của anh, xem cuối tab "Cần gọi".`:"");
  }
 };
@@ -548,6 +570,37 @@ function renderCars(){
 }
 $("#k").onchange=e=>{S.k=+e.target.value||0.85;save();render()};
 $("#low").onchange=e=>{S.low=+e.target.value;save();render()};
+const bkInfo=()=>$("#bkinfo").textContent=S.backupAt?`Sao lưu gần nhất: ${dmy(S.backupAt)}`:"Chưa sao lưu lần nào";
+$("#bk").onclick=()=>{
+  if(!Object.keys(S.roster).length){say("Chưa có dữ liệu để sao lưu.");return}
+  S.backupAt=new Date().toLocaleDateString("sv");save();
+  const name=`sao-luu-check-cong-${S.backupAt}.json`,a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([pack(S)],{type:"application/json"}));a.download=name;a.click();bkInfo();
+  say(`Đã tạo file ${name}, thường nằm trong thư mục Tải xuống (Downloads).
+Anh chép thêm một bản sang Google Drive cá nhân hoặc USB.`)};
+$("#rs").onclick=()=>$("#rsf").click();
+$("#rsf").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+  let o;try{o=JSON.parse(await f.text())}catch(x){}
+  if(!o||typeof o.roster!=="object"||typeof o.days!=="object"){say("⚠ Đây không phải file sao lưu của app.");return}
+  if(!confirm(`Khôi phục từ ${f.name}? Toàn bộ dữ liệu đang có trên máy này sẽ bị thay thế.`))return;
+  S={roster:{},days:{},cars:null,phones:{},k:0.85,low:50,...unpack(o)};prune();save();render();bkInfo();
+  say(`Đã khôi phục: ${Object.keys(S.roster).length} tài xế, ${Object.keys(S.days).length} ngày số liệu.`)};
+bkInfo();
+/* cài như ứng dụng: chỉ có khi mở bằng đường link */
+if(location.protocol.startsWith("http")){
+  const inst=$("#inst"),installed=matchMedia("(display-mode: standalone)").matches||navigator.standalone;
+  let ask=null;inst.hidden=!!installed;
+  addEventListener("beforeinstallprompt",e=>{e.preventDefault();ask=e;inst.hidden=false});
+  addEventListener("appinstalled",()=>{inst.hidden=true;say("Đã cài ứng dụng.")});
+  inst.onclick=async()=>{
+    if(ask){ask.prompt();await ask.userChoice;ask=null;return}
+    say(/iphone|ipad|ipod/i.test(navigator.userAgent)
+      ?"iPhone/iPad: mở link bằng Safari, bấm nút Chia sẻ, chọn \"Thêm vào MH chính\"."
+      :`Điện thoại Android: mở link bằng Chrome, bấm dấu ⋮, chọn "Thêm vào màn hình chính" hoặc "Cài đặt ứng dụng".
+Máy tính: bấm biểu tượng cài đặt ở cuối thanh địa chỉ Chrome/Edge.
+Nếu đã cài rồi thì mở từ biểu tượng ngoài màn hình.`)};
+  navigator.serviceWorker?.register("sw.js").catch(()=>{});
+}
 $("#reset").onclick=()=>{if(confirm("Xoá danh sách, số liệu các ngày, số điện thoại và báo cáo xe đã lưu?")){localStorage.removeItem(KEY);location.reload()}};
 render();
 </script>

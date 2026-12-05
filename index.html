@@ -138,11 +138,21 @@ button:active,.contact a:active{transform:scale(.97)}
 .loans table{white-space:normal}.acts{display:inline-flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
 .temp{display:block;color:#2f5fb3;font-weight:700;padding:0 8px}
 @media(max-width:760px){.form{grid-template-columns:1fr}.form input{font-size:16px}}
+#acc{margin:0 0 10px}#acc>summary{cursor:pointer;font-weight:700;color:var(--dark);padding:10px 14px;background:#fff;border-radius:12px;border:1px solid var(--line);overflow-wrap:anywhere}
+#acc[open]>summary{margin-bottom:10px}#acc .form[hidden],.bar[hidden]{display:none}#ask{background:#fff3d1;padding:10px 14px;border-radius:12px}
+body.locked main>*:not(#acc):not(#msg){display:none!important}
+body.locked main{max-width:420px;margin:0 auto;padding-top:32px}
+body.locked #acc>summary{display:none}
+body.locked .form{grid-template-columns:1fr}
 </style>
 </head>
-<body>
-<header><h1>Check công & KPI tài xế</h1><div>Dữ liệu chỉ nằm trên máy này, không gửi đi đâu.</div></header>
+<body class="locked">
+<header><h1>Check công & KPI tài xế</h1><div id="where">Đăng nhập để vào ứng dụng.</div></header>
 <main>
+<details id="acc"><summary id="accsum">👤 Đăng nhập tài khoản</summary>
+<form id="login" class="form"><label>Tài khoản<input id="email" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required></label><label>Mật khẩu<input id="pw" type="password" autocomplete="current-password" required></label><button class="main">Đăng nhập</button></form>
+<div class="bar" id="logged" hidden><span id="who2"></span><button id="syncnow">🔄 Đồng bộ ngay</button><button id="logout">Đăng xuất</button></div></details>
+<div class="bar" id="ask" hidden></div>
 <details id="io"><summary id="iosum">📁 Nạp file và sao lưu</summary>
 <div class="drops">
  <label class="drop" data-k="roster"><b>1. Danh sách tài xế của anh</b><span id="s-roster"></span><input type="file" accept=".xlsx"></label>
@@ -171,7 +181,7 @@ const mapDays=(days,fn)=>Object.fromEntries(Object.entries(days||{}).map(([d,day
 const unpack=o=>({...o,days:mapDays(o.days,r=>Array.isArray(r)?Object.fromEntries(F.map((k,i)=>[k,r[i]])):r)});
 const pack=o=>JSON.stringify({...o,days:mapDays(o.days,r=>F.map(k=>r[k]))});
 try{Object.assign(S,unpack(JSON.parse(localStorage.getItem(KEY)||"{}")))}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,pack(S))}catch(e){say("Không lưu được vào trình duyệt: "+e.message)}};
+const save=()=>{try{localStorage.setItem(KEY,pack(S))}catch(e){say("Không lưu được vào trình duyệt: "+e.message)}changed()};
 const say=t=>$("#msg").textContent=t;
 const esc=v=>String(v??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const money=v=>Math.round(v).toLocaleString("vi-VN");
@@ -458,12 +468,34 @@ function renderToday(d){
   $("#x").onclick=()=>download(`can-xu-ly-${d}.xlsx`,[{name:"Ngày "+d,rows:[["Mức","Họ tên","Số điện thoại","Mã SAP","Biển số","Doanh số","Cần đạt","Cuốc","Công","Lý do"],
     ...show.map(x=>[LV[x.lv]||"",S.roster[x.id].ten,S.phones[x.id]||"",x.id,x.bks,x.ds,x.rto?"":Math.round(x.need),x.cuoc,x.cong,x.why])]}]);
 }
+let perF={q:"",group:"",show:"",sort:"total-desc"};
+const PER_GROUP=[["","Tất cả tài xế"],["quota","Tài xế áp khoán"],["rto","Tài xế RTO"]];
+const PER_SHOW=[["","Mọi tình trạng"],["run","Có doanh số trong kỳ"],["none","Chưa có doanh số trong kỳ"],["miss","Có ngày nghi thiếu công"]];
+const PER_SORT=[["total-desc","Doanh số: cao đến thấp"],["total-asc","Doanh số: thấp đến cao"],["avg-desc","BQ doanh số: cao đến thấp"],["avg-asc","BQ doanh số: thấp đến cao"],["cong-desc","Công chính: nhiều đến ít"],["cong-asc","Công chính: ít đến nhiều"],["ten-asc","Họ tên A đến Z"]];
+function periodFilter(rows){
+  const q=key(perF.q),[by,dir]=perF.sort.split("-");
+  return rows.filter(r=>(!q||[r.id,r.ten,r.bks].some(v=>key(v||"").includes(q)))
+    &&(!perF.group||(perF.group==="rto")===isRto(r.id))
+    &&(!perF.show||(perF.show==="run"?r.ca>0:perF.show==="none"?!r.ca:r.miss>0)))
+    .sort((a,b)=>(by==="ten"?a.ten.localeCompare(b.ten,"vi"):a[by]-b[by])*(dir==="asc"?1:-1));
+}
 function renderPeriod(d){
   const p=periodOf(d),{dates,rows}=periodRows(p,d);
   const head=["MSNV","Họ tên","BKS","Tổng doanh số","Số ca KD","BQ doanh số","Công chính","Nghi thiếu công",...dates.map(x=>dmy(x).slice(0,5))];
-  const data=rows.map(r=>[r.id,r.ten,r.bks,r.total,r.ca,Math.round(r.avg),r.cong,r.miss,...r.v]);
-  $("#view").innerHTML=`<div class="bar"><b>Kỳ tháng ${p.slice(5)}/${p.slice(0,4)} (26 đến 25): có dữ liệu ${dates.length} ngày, từ ${dmy(dates[0])} đến ${dmy(dates.at(-1))}</b><button id="x" class="main">Xuất Excel</button></div>`+
-    '<div class="period">'+tableHtml(head,data.map(r=>`<tr>${r.map((v,i)=>typeof v==="number"?`<td class="n">${i===3||i===5||i>7?money(v):v}</td>`:`<td>${esc(v)}</td>`).join("")}</tr>`))+'</div>';
+  const sel=(k,list)=>`<select data-pf="${k}">${list.map(([v,t])=>`<option value="${v}"${perF[k]===v?" selected":""}>${t}</option>`).join("")}</select>`;
+  $("#view").innerHTML=`<div class="bar"><b>Kỳ tháng ${p.slice(5)}/${p.slice(0,4)} (26 đến 25): có dữ liệu ${dates.length} ngày, từ ${dmy(dates[0])} đến ${dmy(dates.at(-1))}</b><button id="x" class="main">Xuất Excel</button></div>
+  <div class="bar"><input type="search" id="pq" placeholder="🔍 Tìm tên, mã, biển số" size="28" value="${esc(perF.q)}">${sel("group",PER_GROUP)}${sel("show",PER_SHOW)}${sel("sort",PER_SORT)}<button id="pclr">Bỏ lọc</button><b id="pcnt"></b></div><div class="period" id="plist"></div>`;
+  let data=[];
+  const draw=()=>{
+    const list=periodFilter(rows);
+    data=list.map(r=>[r.id,r.ten,r.bks,r.total,r.ca,Math.round(r.avg),r.cong,r.miss,...r.v]);
+    $("#pcnt").textContent=`Đang hiện ${list.length}/${rows.length} tài xế · Tổng ${money(list.reduce((a,r)=>a+r.total,0))}đ`;
+    $("#plist").innerHTML=tableHtml(head,data.map(r=>`<tr>${r.map((v,i)=>typeof v==="number"?`<td class="n">${i===3||i===5||i>7?money(v):v}</td>`:`<td>${esc(v)}</td>`).join("")}</tr>`));
+  };
+  draw();
+  $("#pq").oninput=e=>{perF.q=e.target.value;draw()};
+  $("#view").querySelectorAll("[data-pf]").forEach(e=>e.onchange=()=>{perF[e.dataset.pf]=e.value;draw()});
+  $("#pclr").onclick=()=>{perF={q:"",group:"",show:"",sort:"total-desc"};render()};
   $("#x").onclick=()=>download(`cong-don-ky-${p}.xlsx`,[{name:"TDT",rows:[head,...data]}]);
 }
 function driverMsg(d,x){
@@ -777,7 +809,108 @@ Máy tính: bấm biểu tượng cài đặt ở cuối thanh địa chỉ Chro
 Nếu đã cài rồi thì mở từ biểu tượng ngoài màn hình.`)};
   navigator.serviceWorker?.register("sw.js").catch(()=>{});
 }
-$("#reset").onclick=()=>{if(confirm("Xoá danh sách, số liệu các ngày, số điện thoại và báo cáo xe đã lưu?")){localStorage.removeItem(KEY);location.reload()}};
+/* ---------- tài khoản và đồng bộ (Supabase) ---------- */
+const SB="https://qbladygelfmyiumiakxl.supabase.co",SBKEY="sb_publishable_IouZSdFfWsbIxHL_g44Gkw_O5dHs4CI";
+const AUTH="checkcong.auth",SYNC="checkcong.sync";
+const read=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+let auth=read(AUTH),sync=read(SYNC)||{},timer=null,busy=false,waiting=false;
+const keep=()=>{localStorage.setItem(SYNC,JSON.stringify(sync))};
+const hasData=()=>!!Object.keys(S.roster).length;
+/* dấu vân tay dữ liệu, bỏ qua ngày đang xem */
+const finger=()=>{const t=pack({...S,sel:undefined});let h=0;for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))|0;return t.length+":"+h};
+const status=t=>{$("#accsum").textContent=auth?`👤 ${shortName(auth.email)} · ${t}`:"👤 Đăng nhập tài khoản"};
+/* tên tài khoản không có @ được hiểu là tên@checkcong.local */
+const shortName=e=>String(e).replace(/@checkcong\.local$/,"");
+function paintAccount(){
+  document.body.classList.toggle("locked",!auth);if(!auth)$("#acc").open=true;
+  $("#login").hidden=!!auth;$("#logged").hidden=!auth;
+  $("#who2").textContent=auth?"Đang dùng: "+shortName(auth.email):"";
+  $("#where").textContent=auth?"Dữ liệu được lưu trên máy này và trên tài khoản của anh.":"Đăng nhập để vào ứng dụng.";
+  status("");
+}
+async function token(body,type){
+  const r=await fetch(`${SB}/auth/v1/token?grant_type=${type}`,{method:"POST",headers:{apikey:SBKEY,"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){const e=new Error(j.error_description||j.msg||"Lỗi "+r.status);e.status=r.status;throw e}
+  auth={access:j.access_token,refresh:j.refresh_token,exp:Date.now()+(j.expires_in-60)*1000,email:j.user.email,uid:j.user.id};
+  localStorage.setItem(AUTH,JSON.stringify(auth));
+}
+async function api(path,opt={}){
+  if(Date.now()>auth.exp){
+    try{await token({refresh_token:auth.refresh},"refresh_token")}
+    catch(e){if(e.status===400||e.status===401){auth=null;localStorage.removeItem(AUTH);paintAccount();throw new Error("Phiên đăng nhập hết hạn, anh đăng nhập lại.")}throw e}
+  }
+  const r=await fetch(`${SB}/rest/v1/checkcong_data${path}`,{...opt,headers:{apikey:SBKEY,Authorization:"Bearer "+auth.access,"Content-Type":"application/json",Prefer:"return=representation"}});
+  if(!r.ok)throw new Error("Máy chủ báo lỗi "+r.status);
+  return r.json();
+}
+const stamp=()=>new Date().toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit"});
+function ask(text,buttons){
+  const box=$("#ask");waiting=true;box.hidden=false;
+  box.innerHTML=`<b>${esc(text)}</b>`+buttons.map((b,i)=>`<button data-q="${i}" class="${i?"":"main"}">${esc(b[0])}</button>`).join("");
+  box.querySelectorAll("[data-q]").forEach(el=>el.onclick=async()=>{box.hidden=true;waiting=false;try{await buttons[el.dataset.q][1]()}catch(e){status("chưa đồng bộ");say("⚠ "+e.message)}});
+}
+function adopt(row){
+  S={roster:{},days:{},cars:null,phones:{},k:0.85,low:50,...unpack(row.data)};
+  localStorage.setItem(KEY,pack(S));
+  sync={uid:auth.uid,rev:row.updated_at,finger:finger()};keep();
+  $("#io").open=!Object.keys(S.days).length;render();bkInfo();status("đã đồng bộ "+stamp());
+}
+async function upload(rev){
+  const mark=finger(),data=JSON.parse(pack(S));
+  const rows=rev
+    ?await api(`?user_id=eq.${auth.uid}&updated_at=eq.${encodeURIComponent(rev)}`,{method:"PATCH",body:JSON.stringify({data})})
+    :await api("",{method:"POST",body:JSON.stringify({data})});
+  if(!rows.length)return false;
+  sync={uid:auth.uid,rev:rows[0].updated_at,finger:mark};keep();status("đã đồng bộ "+stamp());return true;
+}
+function conflict(row){
+  status("cần anh chọn");
+  ask("Dữ liệu trên tài khoản khác với máy này. Anh chọn bản nào?",[
+    ["Lấy bản trên tài khoản",()=>adopt(row)],
+    ["Dùng bản máy này (đè lên tài khoản)",async()=>{if(!await upload(row.updated_at))await syncNow()}]]);
+}
+async function syncNow(){
+  if(!auth||busy||waiting)return;
+  busy=true;status("đang đồng bộ...");
+  try{
+    const row=(await api("?select=data,updated_at"))[0];
+    const mine=sync.uid===auth.uid,dirty=hasData()&&(!mine||sync.finger!==finger());
+    if(!row){
+      if(!hasData())status("chưa có dữ liệu");
+      else if(mine)await upload(null);
+      else{status("chưa đưa dữ liệu lên");ask("Tài khoản chưa có dữ liệu. Đưa dữ liệu trên máy này lên tài khoản?",[["Đưa lên",()=>upload(null)],["Để sau",()=>{}]])}
+    }
+    else if(!hasData())adopt(row);
+    else if(mine&&sync.rev===row.updated_at){if(dirty){if(!await upload(row.updated_at))status("chưa đồng bộ")}else status("đã đồng bộ "+stamp())}
+    else if(mine&&!dirty)adopt(row);
+    else conflict(row);
+  }catch(e){status("chưa đồng bộ");if(auth)say("⚠ Chưa đồng bộ được, dữ liệu vẫn còn trên máy này. "+e.message)}
+  busy=false;
+}
+function changed(){
+  if(!auth||waiting)return;
+  clearTimeout(timer);
+  timer=setTimeout(()=>{if(busy)return changed();if(hasData()&&sync.finger!==finger())syncNow()},2500);
+}
+$("#login").onsubmit=async e=>{e.preventDefault();say("Đang đăng nhập...");
+  const name=$("#email").value.trim().toLowerCase();
+  try{await token({email:name.includes("@")?name:name+"@checkcong.local",password:$("#pw").value},"password")}
+  catch(x){say("⚠ "+(x.status===400?"Sai tài khoản hoặc mật khẩu.":"Chưa đăng nhập được: "+x.message));return}
+  $("#pw").value="";say("");
+  /* máy đang giữ dữ liệu của tài khoản khác thì xoá, không cho lẫn sang */
+  if(sync.uid&&sync.uid!==auth.uid){[KEY,SYNC].forEach(k=>localStorage.removeItem(k));location.reload();return}$("#acc").open=false;paintAccount();navigator.storage?.persist?.();await syncNow()};
+$("#syncnow").onclick=()=>{say("");waiting=false;$("#ask").hidden=true;syncNow()};
+$("#logout").onclick=async()=>{
+  await syncNow();
+  const safe=!hasData()||(sync.uid===auth?.uid&&sync.finger===finger());
+  if(!confirm(safe?"Đăng xuất và xoá dữ liệu khỏi máy này? Dữ liệu vẫn còn trên tài khoản.":"⚠ Có dữ liệu CHƯA đưa lên tài khoản. Đăng xuất sẽ mất phần đó. Vẫn đăng xuất?"))return;
+  clearTimeout(timer);[KEY,AUTH,SYNC].forEach(k=>localStorage.removeItem(k));auth=null;location.reload()};
+addEventListener("online",()=>syncNow());
+addEventListener("visibilitychange",()=>{if(!document.hidden)syncNow()});
+paintAccount();
+setTimeout(syncNow,0);
+$("#reset").onclick=()=>{if(confirm("Xoá danh sách, số liệu các ngày, số điện thoại và báo cáo xe đã lưu?")){localStorage.removeItem(KEY);localStorage.removeItem("checkcong.sync");location.reload()}};
 $("#io").open=!Object.keys(S.days).length;
 render();
 </script>

@@ -96,18 +96,57 @@ details{margin-top:16px;color:#4d6b71}
  .phone{width:160px}
  textarea#t{height:60vh}
 }
+#io{margin:0 0 10px}#io>summary{cursor:pointer;font-weight:700;color:var(--dark);padding:10px 14px;background:#fff;border-radius:12px;border:1px solid var(--line)}
+#io[open]>summary{margin-bottom:10px}
+#inst{margin-bottom:6px}#msg:empty{display:none}
+#tabs button i{font-style:normal}
+button,summary,.contact a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:active,.contact a:active{transform:scale(.97)}
+.contact{display:inline-flex;gap:6px;margin-left:6px;vertical-align:middle}
+.contact a{text-decoration:none;font-weight:700;padding:5px 10px;border-radius:8px;background:#e8f7f6;color:var(--dark);white-space:nowrap}
+.hint{display:none}
+@media(max-width:760px){
+ main{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
+ #tabs{position:fixed;top:auto;bottom:0;left:0;right:0;width:auto;display:grid;grid-template-columns:repeat(5,1fr);gap:0;padding:4px 4px calc(4px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);box-shadow:0 -4px 14px #0d5c631a;overflow:visible}
+ #tabs button{width:auto;border:0;padding:6px 2px;font-size:11px;line-height:1.25;text-align:center;min-height:52px}
+ #tabs button i{display:block;font-size:19px}
+ #daybar:empty{display:none}#daybar select{width:100%}
+ .hint{display:block;margin:0 0 8px;color:#5b7a80;font-size:12px}
+ .today tr.fold:not(.open) td:not(:nth-child(1)):not(:nth-child(2)):not(:nth-child(3)):not(:nth-child(6)):not(:nth-child(12)){display:none}
+ .today td:nth-child(2){font-weight:700;font-size:16px}
+ .today td:nth-child(3){flex-wrap:wrap}
+ .cars tr.fold:not(.open) td:nth-child(1),.cars tr.fold:not(.open) td:nth-child(4),.cars tr.fold:not(.open) td:nth-child(6){display:none}
+ .contact a{padding:10px 14px}
+ button{min-height:42px}
+ tr{content-visibility:auto;contain-intrinsic-size:auto 220px}
+}
+.today table{white-space:normal}.today th,.today td{padding:7px 6px;font-size:13px}
+.today .phone{width:112px;padding:5px 8px}.today .tag{white-space:nowrap;padding:2px 6px}
+.today .contact{display:flex;margin:4px 0 0}
+@media(max-width:760px){
+ header div{display:none}
+ .cards{grid-template-columns:repeat(4,1fr);gap:6px}.card{padding:6px 7px;border-left-width:4px;font-size:11px;line-height:1.25}.card b{font-size:17px}
+ .cards .card:first-child:nth-last-child(8){grid-column:1/-1}
+ .today th,.today td{font-size:14px;padding:3px 12px}
+ .today tr.fold:not(.open) td:nth-child(1),.today tr.fold:not(.open) td:nth-child(2){display:inline-flex;width:auto;vertical-align:middle}
+ .today tr.fold:not(.open) td:nth-child(1)::before,.today tr.fold:not(.open) td:nth-child(2)::before{display:none}
+ .today .phone{width:130px}.today .contact{margin:0 0 0 6px;display:inline-flex}
+}
 </style>
 </head>
 <body>
 <header><h1>Check công & KPI tài xế</h1><div>Dữ liệu chỉ nằm trên máy này, không gửi đi đâu.</div></header>
 <main>
+<details id="io"><summary id="iosum">📁 Nạp file và sao lưu</summary>
 <div class="drops">
  <label class="drop" data-k="roster"><b>1. Danh sách tài xế của anh</b><span id="s-roster"></span><input type="file" accept=".xlsx"></label>
  <label class="drop" data-k="data"><b>2. File công xuất hằng ngày</b><span id="s-data"></span><input type="file" accept=".xlsx" multiple></label>
 </div>
-<div class="bar"><button id="inst" class="main" hidden>📲 Cài ứng dụng</button><button id="bk">💾 Sao lưu</button><button id="rs">♻ Khôi phục</button><input type="file" id="rsf" accept=".xlsx,.json" hidden><span id="bkinfo"></span></div>
+<div class="bar"><button id="bk">💾 Sao lưu</button><button id="rs">♻ Khôi phục</button><input type="file" id="rsf" accept=".xlsx,.json" hidden><span id="bkinfo"></span></div>
+</details>
+<button id="inst" class="main" hidden>📲 Cài ứng dụng</button>
 <div id="msg"></div>
-<div class="layout"><nav id="tabs"></nav><div id="content"><div id="view"></div></div></div>
+<div class="layout"><nav id="tabs"></nav><div id="content"><div class="bar" id="daybar"></div><div id="view"></div></div></div>
 <details><summary><b>Cách app đang chấm (anh kiểm tra và sửa)</b></summary>
 <p>Mức khoán: Mini 500.000; Premium 700.000 / 800.000; xe còn lại 680.000 / 760.000. Mốc cao là Thứ 6, 7, Chủ nhật. <b>RTO không áp khoán, chỉ theo dõi ví âm. Chưa tính ngày Lễ Tết và tài xế mới.</b></p>
 <p>Hệ số khoán <input type="number" id="k" step="0.05" min="0.5" max="1"> &nbsp; Đỏ khi doanh số dưới <input type="number" id="low" step="5" min="0" max="100"> % mức cần đạt</p>
@@ -374,9 +413,10 @@ function render(){
   const dates=Object.keys(S.days).sort();
   $("#s-data").textContent=dates.length?`${dates.length} ngày, mới nhất ${dmy(dates.at(-1))}`:"Chọn hoặc kéo file công của công ty";
   $("#k").value=S.k;$("#low").value=S.low;
-  $("#tabs").innerHTML=Object.entries(TABS).map(([k,v])=>`<button data-t="${k}" class="${k===tab?"on":""}">${v}</button>`).join("")+
-    (dates.length?`<select id="day">${[...dates].reverse().map(d=>`<option value="${d}">Ngày ${dmy(d)}</option>`).join("")}</select>`:"");
-  $("#tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;render()});
+  $("#tabs").innerHTML=Object.entries(TABS).map(([k,v])=>`<button data-t="${k}" class="${k===tab?"on":""}"><i>${v.split(" ")[0]}</i> ${v.slice(v.indexOf(" ")+1)}</button>`).join("");
+  $("#daybar").innerHTML=dates.length&&["today","period","zalo"].includes(tab)?`<select id="day">${[...dates].reverse().map(d=>`<option value="${d}">Ngày ${dmy(d)}</option>`).join("")}</select>`:"";
+  $("#iosum").textContent="📁 Nạp file và sao lưu"+(dates.length?` · số liệu đến ${dmy(dates.at(-1))}`:"");
+  $("#tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;render();scrollTo(0,0)});
   if(!dates.includes(S.sel))S.sel=dates.at(-1);
   if($("#day")){$("#day").value=S.sel;$("#day").onchange=e=>{S.sel=e.target.value;save();render()}}
   if(tab==="cars")return renderCars();
@@ -385,6 +425,7 @@ function render(){
   ({today:renderToday,period:renderPeriod,zalo:renderZalo})[tab](S.sel);
 }
 const tableHtml=(head,rows)=>`<div class="box"><table><tr>${head.map(h=>`<th>${h}</th>`).join("")}</tr>${rows.join("")}</table></div>`;
+const contact=id=>{const p=S.phones[id];return p?`<span class="contact"><a href="tel:${p}">📞 Gọi</a><a href="https://zalo.me/${p}" target="_blank" rel="noopener" data-z="${id}">💬 Zalo</a></span>`:""};
 const todayList=d=>Object.keys(S.days[d]).filter(id=>S.roster[id]).map(id=>judge(d,id));
 function renderToday(d){
   const L=todayList(d),count=k=>L.filter(x=>x.lv===k).length,miss=L.filter(x=>x.miss).length;
@@ -394,11 +435,12 @@ function renderToday(d){
   $("#view").innerHTML=`<div class="cards">${cards.map(c=>`<div class="card ${c[0]}">${c[1]}<b>${c[2]}</b></div>`).join("")}</div>
   <div class="bar" id="f">${[["r","Gọi ngay"],["y","Cần nhắc"],["g","Đạt"],["o","Nghỉ"],["miss","Nghi thiếu công"],["t","RTO"],["all","Tất cả"]].map(([k,v])=>`<button data-f="${k}" class="${k===filter?"on":""}">${v}</button>`).join("")}<button id="x" class="main">Xuất Excel danh sách này</button></div>`+
   tableHtml(["Mức","Tài xế","Số điện thoại","Mã SAP","Biển số","Doanh số","Cần đạt","Cuốc","Online","Công","Ngày liền không DS","Lý do"],
-    show.map(x=>`<tr><td><span class="tag ${x.lv==="t"?"b":x.lv}">${LV[x.lv]}</span></td><td>${esc(S.roster[x.id].ten)}${x.rto?" (RTO)":""}</td><td><input class="phone" data-p="${x.id}" value="${esc(S.phones[x.id]||"")}" placeholder="thêm số"></td><td>${esc(x.id)}</td><td>${esc(x.bks)}</td><td class="n">${money(x.ds)}</td><td class="n">${x.rto?"":money(x.need)}</td><td class="n">${x.cuoc}</td><td>${esc(x.online)}</td><td class="n">${x.cong}</td><td class="n">${zeroStreak(d,x.id)||""}</td><td>${esc(x.why)}</td></tr>`));
+    show.map(x=>`<tr class="fold"><td><span class="tag ${x.lv==="t"?"b":x.lv}">${LV[x.lv]}</span></td><td>${esc(S.roster[x.id].ten)}${x.rto?" (RTO)":""}</td><td><input class="phone" data-p="${x.id}" value="${esc(S.phones[x.id]||"")}" placeholder="thêm số" inputmode="tel">${contact(x.id)}</td><td>${esc(x.id)}</td><td>${esc(x.bks)}</td><td class="n">${money(x.ds)}</td><td class="n">${x.rto?"":money(x.need)}</td><td class="n">${x.cuoc}</td><td>${esc(x.online)}</td><td class="n">${x.cong}</td><td class="n">${zeroStreak(d,x.id)||""}</td><td>${esc(x.why)}</td></tr>`)).replace('class="box"','class="box today"');
+  $("#view").querySelector(".box").insertAdjacentHTML("beforebegin",'<p class="hint">Bấm vào thẻ để xem thêm chi tiết.</p>');
   $("#view").insertAdjacentHTML("beforeend",`<details><summary><b>Thêm số điện thoại hàng loạt</b> (đã có ${Object.keys(S.phones).length} số)</summary><p>Dán danh sách, mỗi dòng gồm mã SAP hoặc biển số hoặc họ tên, kèm số điện thoại. Chép 2 cột từ Excel là được.</p><textarea id="pp" style="height:120px"></textarea><div class="bar"><button id="ppb" class="main">Lưu số điện thoại</button></div></details>`);
   const un=Object.values(S.unknown||{}).filter(o=>!S.roster[o.id]).sort((a,b)=>b.d.localeCompare(a.d)||b.ds-a.ds);
   if(un.length)$("#view").insertAdjacentHTML("beforeend",`<details><summary><b>⚠ ${un.length} người ngoài danh sách chạy xe của anh</b></summary><p>Họ có thể là tài xế mới, hoặc người chạy xe dùng chung. Nếu là người của anh, thêm vào file danh sách tài xế rồi nạp lại ô 1.</p>${tableHtml(["Họ tên","Mã SAP","Biển số","Ngày gần nhất","Doanh số ngày đó"],un.map(o=>`<tr><td>${esc(o.ten)}</td><td>${esc(o.id)}</td><td>${esc(o.bks)}</td><td>${dmy(o.d)}</td><td class="n">${money(o.ds)}</td></tr>`))}</details>`);
-  $("#view").querySelectorAll("[data-p]").forEach(i=>i.onchange=()=>{const v=phoneOf(i.value);if(i.value.trim()&&!v){say("Số điện thoại chưa đúng: "+i.value);return}v?S.phones[i.dataset.p]=v:delete S.phones[i.dataset.p];i.value=v;save()});
+  $("#view").querySelectorAll("[data-p]").forEach(i=>i.onchange=()=>{const v=phoneOf(i.value);if(i.value.trim()&&!v){say("Số điện thoại chưa đúng: "+i.value);return}v?S.phones[i.dataset.p]=v:delete S.phones[i.dataset.p];save();const y=scrollY,t=$(".today").scrollTop;render();scrollTo(0,y);$(".today").scrollTop=t});
   $("#ppb").onclick=()=>{let ok=0;const bad=[];
     for(const line of $("#pp").value.split(/\r?\n/).filter(l=>l.trim())){
       const v=phoneOf(line),id=v&&findDriver(line.replace(PHONE," "));
@@ -441,7 +483,8 @@ function renderZalo(d){
   if(zaloMode==="one"){
     const list=L.filter(x=>x.lv===zaloLv).sort((a,b)=>a.ds-b.ds);
     $("#view").innerHTML=bar+`<div class="bar">${["r","y"].map(k=>`<button data-l="${k}" class="${k===zaloLv?"on":""}">${LV[k]} (${L.filter(x=>x.lv===k).length})</button>`).join("")}</div>`+
-      tableHtml(["Tài xế","Số điện thoại","Tin nhắn",""],list.map(x=>`<tr><td>${esc(S.roster[x.id].ten)}<br><small>${esc(x.bks)}</small></td><td>${esc(S.phones[x.id]||"")}</td><td class="msg" style="white-space:pre-line">${esc(driverMsg(d,x))}</td><td><button data-c="${x.id}" class="main">${sent.has(d+x.id)?"✔ Đã chép":"📋 Sao chép"}</button></td></tr>`));
+      tableHtml(["Tài xế","Số điện thoại","Tin nhắn",""],list.map(x=>`<tr><td>${esc(S.roster[x.id].ten)}<br><small>${esc(x.bks)}</small></td><td>${esc(S.phones[x.id]||"")}${contact(x.id)}</td><td class="msg" style="white-space:pre-line">${esc(driverMsg(d,x))}</td><td><button data-c="${x.id}" class="main">${sent.has(d+x.id)?"✔ Đã chép":"📋 Sao chép"}</button></td></tr>`));
+    $("#view").querySelectorAll("[data-z]").forEach(a=>a.addEventListener("click",()=>{copy(driverMsg(d,judge(d,a.dataset.z)));say("Đã chép tin nhắn, sang Zalo anh chỉ cần dán.")}));
     $("#view").querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>{zaloLv=b.dataset.l;render()});
     $("#view").querySelectorAll("[data-c]").forEach(b=>b.onclick=async()=>{await copy(driverMsg(d,judge(d,b.dataset.c)));sent.add(d+b.dataset.c);b.textContent="✔ Đã chép"});
   }else{
@@ -451,6 +494,10 @@ function renderZalo(d){
   }
   $("#view").querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{zaloMode=b.dataset.m;render()});
 }
+$("#view").addEventListener("click",e=>{
+  if(e.target.closest("input,select,textarea,button,a,label"))return;
+  e.target.closest("tr.fold")?.classList.toggle("open");
+});
 /* gắn tên cột cho từng ô để điện thoại hiển thị dạng thẻ */
 new MutationObserver(()=>document.querySelectorAll("#view table").forEach(t=>{
   const head=[...t.rows[0]?.cells||[]].map(c=>c.textContent);
@@ -494,7 +541,8 @@ function renderWallet(){
   <p id="note" style="white-space:pre-line;color:var(--red)">${esc(walletNote)}</p>
   <div class="bar"><b>${list.length} tài xế âm ví (số liệu ngày ${dmy(w.day)}), tổng -${money(list.reduce((a,x)=>a+x[1],0))}</b>${list.length?'<button id="clear">Xoá danh sách</button>':""}</div>
   ${w.day!==today&&list.length?'<p style="color:var(--red)"><b>Đây là số liệu ngày cũ. Anh nhập lại số hôm nay trước khi gửi.</b></p>':""}`+
-  tableHtml(["Tài xế","Biển số","Ví âm","Tin nhắn",""],list.map(([id,v])=>`<tr><td>${esc(S.roster[id].ten)}${isRto(id)?" (RTO)":" (không phải RTO)"}<br><small>${esc(id)}</small></td><td>${esc(plateOf(id))}</td><td class="n">-${money(v)}</td><td class="msg">${esc(walletMsg(w.day,v))}</td><td><button data-c="${id}" class="main">📋 Sao chép</button> <button data-x="${id}">Xoá</button></td></tr>`));
+  tableHtml(["Tài xế","Biển số","Ví âm","Tin nhắn",""],list.map(([id,v])=>`<tr><td>${esc(S.roster[id].ten)}${isRto(id)?" (RTO)":" (không phải RTO)"}<br><small>${esc(id)}</small></td><td>${esc(plateOf(id))}${contact(id)}</td><td class="n">-${money(v)}</td><td class="msg">${esc(walletMsg(w.day,v))}</td><td><button data-c="${id}" class="main">📋 Sao chép</button> <button data-x="${id}">Xoá</button></td></tr>`));
+  $("#view").querySelectorAll("[data-z]").forEach(a=>a.addEventListener("click",()=>{copy(walletMsg(w.day,w.items[a.dataset.z]));say("Đã chép tin nhắn, sang Zalo anh chỉ cần dán.")}));
   const commit=items=>{S.wallet={day:today,items};save();render()};
   const current=()=>w.day===today?{...w.items}:{};
   $("#read").onclick=()=>{
@@ -529,7 +577,7 @@ function renderCars(){
   const st=col("Trạng thái cấp 3"),sum={};s.rows.forEach(r=>{if(r[st])sum[r[st]]=(sum[r[st]]||0)+1});
   const field=(r,i,c)=>`<input class="s" data-r="${i}" data-c="${c}" value="${esc(r[c])}" placeholder="${esc(s.head[c])}" title="${esc(s.head[c])}">`;
   const pick=(r,i,c)=>`<select data-r="${i}" data-c="${c}" title="${esc(s.head[c])}">${["",...opts(c)].map(o=>`<option value="${esc(o)}"${String(r[c])===String(o)?" selected":""}>${esc(o)||"(trống)"}</option>`).join("")}</select>`;
-  const row=(r,i)=>`<tr data-i="${i}"><td></td><td><span><b>${esc(r[plateCol])}</b><br><small>${esc(r[modelCol])}</small></span></td><td><div class="stack"><textarea rows="1" data-r="${i}" data-c="${driver}" placeholder="(chưa có tài xế)">${esc(r[driver])}</textarea></div></td><td><div class="stack">${extra.map(c=>field(r,i,c)).join("")}</div></td><td><div class="stack">${status.map(c=>pick(r,i,c)).join("")}</div></td><td><button data-del="${i}" title="Xoá xe này">✕</button></td></tr>`;
+  const row=(r,i)=>`<tr class="fold" data-i="${i}"><td></td><td><span><b>${esc(r[plateCol])}</b><br><small>${esc(r[modelCol])}</small></span></td><td><div class="stack"><textarea rows="1" data-r="${i}" data-c="${driver}" placeholder="(chưa có tài xế)">${esc(r[driver])}</textarea></div></td><td><div class="stack">${extra.map(c=>field(r,i,c)).join("")}</div></td><td><div class="stack">${status.map(c=>pick(r,i,c)).join("")}</div></td><td><button data-del="${i}" title="Xoá xe này">✕</button></td></tr>`;
   $("#view").innerHTML=`<div class="bar">${S.cars.map((t,i)=>`<button data-s="${i}" class="${t===s?"on":""}">${esc(t.name)} (${t.rows.length})</button>`).join("")}<button id="addcar">+ Thêm xe</button><button id="x" class="main">Xuất báo cáo Excel</button></div>
   <div class="cards">${Object.entries(sum).map(([k,v])=>`<div class="card click${carF[st]===k?" on":""}" data-card="${esc(k)}">${esc(k)}<b>${v}</b></div>`).join("")}</div>
   <div class="bar"><input type="search" id="q" placeholder="🔍 Tìm biển số hoặc tài xế" size="28" value="${esc(carF.q)}">${filters.map(c=>`<select data-fc="${c}"><option value="">${esc(s.head[c])}: tất cả</option>${opts(c).map(o=>`<option value="${esc(o)}"${carF[c]===String(o)?" selected":""}>${esc(o)}</option>`).join("")}</select>`).join("")}<button id="clr">Bỏ lọc</button><b id="cnt"></b></div>`+
@@ -659,6 +707,7 @@ Nếu đã cài rồi thì mở từ biểu tượng ngoài màn hình.`)};
   navigator.serviceWorker?.register("sw.js").catch(()=>{});
 }
 $("#reset").onclick=()=>{if(confirm("Xoá danh sách, số liệu các ngày, số điện thoại và báo cáo xe đã lưu?")){localStorage.removeItem(KEY);location.reload()}};
+$("#io").open=!Object.keys(S.days).length;
 render();
 </script>
 </body>

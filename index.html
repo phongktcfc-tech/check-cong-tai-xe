@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Check công tài xế</title>
+<style>
+:root{--teal:#0f9d9a;--dark:#0d5c63;--bg:#f3f8f8;--line:#dbe8e8;--red:#e5484d;--yel:#c98a00;--grn:#1f9d55}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:#16323a}
+header{background:linear-gradient(120deg,var(--dark),var(--teal));color:#fff;padding:16px 24px}
+header h1{margin:0;font-size:21px}
+main{padding:18px 24px}
+.layout{display:flex;gap:18px;align-items:flex-start;margin-top:8px}
+#tabs{position:sticky;top:12px;flex:0 0 190px;display:flex;flex-direction:column;gap:8px}
+#tabs button,#tabs select{width:100%;text-align:left}
+#content{flex:1;min-width:0}
+#content>.bar:first-child{margin-top:0}
+@media(max-width:760px){.layout{flex-direction:column}#tabs{position:static;flex:none;flex-direction:row;flex-wrap:wrap}#tabs button,#tabs select{width:auto}#content{width:100%}}
+.cars{border-radius:14px;border:1px solid var(--line)}
+.cars th{background:var(--dark);color:#fff;font-weight:600;z-index:1}
+.cars td{border-bottom:1px solid #edf3f3;padding:6px 10px}
+.cars tr:nth-child(odd) td{background:#f7fbfb}
+.cars tr:hover td{background:#e8f7f6}
+.cars input,.cars select{border:1px solid transparent;background:transparent;padding:5px 8px;border-radius:8px}
+.cars input{min-width:230px;font-weight:600}
+.cars input.s{min-width:190px;font-weight:400;border-color:var(--line)}
+.cars input:hover,.cars input:focus,.cars select:hover,.cars select:focus{border-color:#9fd0cf;background:#fff}
+.card.click{cursor:pointer}.card.on{background:#e8f7f6}
+.phone{width:130px}
+.drops{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.drop{display:block;background:#fff;border:2px dashed #9fd0cf;border-radius:14px;padding:14px;cursor:pointer}
+.drop:hover,.drop.over{border-color:var(--teal);background:#e8f7f6}
+.drop b{display:block;font-size:15px}
+.drop span{color:#5b7a80}
+.drop input{display:none}
+#msg{margin:10px 0;color:var(--dark);font-weight:600;white-space:pre-line}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+button,select,input[type=number],input[type=search]{font:inherit;padding:8px 14px;border-radius:9px;border:1px solid var(--line);background:#fff;color:inherit}
+button{cursor:pointer;font-weight:600}
+button.on,button.main{background:var(--teal);border-color:var(--teal);color:#fff}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}
+.card{background:#fff;border-radius:14px;padding:12px 16px;border-left:6px solid var(--teal);box-shadow:0 2px 8px #0d5c6312}
+.card b{display:block;font-size:23px}
+.card.r{border-color:var(--red)}.card.y{border-color:#f5b301}.card.g{border-color:var(--grn)}
+.box{background:#fff;border-radius:14px;overflow:auto;max-height:70vh;box-shadow:0 2px 8px #0d5c6312}
+table{border-collapse:collapse;width:100%;white-space:nowrap}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
+th{position:sticky;top:0;background:#e3f2f1}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+.tag.b{background:#e6eefc;color:#2f5fb3}
+td.msg{white-space:normal;min-width:320px}
+#paste{height:110px}
+.tag{padding:2px 9px;border-radius:20px;font-weight:700;font-size:12px}
+.tag.r{background:#fde7e8;color:var(--red)}.tag.y{background:#fff3d1;color:var(--yel)}.tag.g{background:#e2f6ea;color:var(--grn)}
+textarea{width:100%;height:55vh;border:1px solid var(--line);border-radius:12px;padding:12px;font:14px/1.5 "Segoe UI",sans-serif}
+details{margin-top:16px;color:#4d6b71}
+.cars table{white-space:normal;table-layout:fixed}
+.cars th:nth-child(1){width:46px}.cars th:nth-child(2){width:112px}.cars th:nth-child(3){width:23%}.cars th:nth-child(4){width:22%}.cars th:nth-child(6){width:52px}
+.cars td{vertical-align:top;overflow-wrap:anywhere}
+.cars input,.cars input.s,.cars select,.cars textarea{width:100%;min-width:0}
+.cars input.s{margin-bottom:4px;padding:3px 8px}
+.cars select{padding:3px 4px}
+.cars textarea{height:auto;field-sizing:content;resize:none;font:600 14px/1.4 "Segoe UI",sans-serif;border:1px solid transparent;background:transparent;border-radius:8px;padding:5px 8px;color:inherit}
+.cars textarea:hover,.cars textarea:focus{border-color:#9fd0cf;background:#fff}
+.cars [data-del]{padding:4px 9px}
+@media(max-width:760px){
+ header{padding:12px 14px}header h1{font-size:18px}
+ main{padding:10px 10px 30px}
+ .drops{grid-template-columns:1fr 1fr;gap:8px}.drop{padding:10px}.drop b{font-size:13px}.drop span{font-size:12px}
+ #tabs{position:sticky;top:0;z-index:5;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;width:100%;background:var(--bg);padding:6px 0;align-self:stretch}
+ #tabs button,#tabs select{width:auto;flex:none}
+ .layout{gap:8px;align-items:stretch}
+ .cards{grid-template-columns:1fr 1fr;gap:8px}.card{padding:8px 10px}.card b{font-size:19px}
+ input,select,textarea,.cars textarea{font-size:16px}
+ .bar select,.bar input[type=search]{flex:1 1 140px;min-width:0}
+ .box{max-height:none;overflow:visible;background:none;box-shadow:none;border:0}
+ table,tbody,tr,td{display:block;width:100%}
+ table,.cars table{white-space:normal}
+ tr:first-child{display:none}
+ tr{background:#fff;border-radius:12px;margin-bottom:10px;padding:6px 0;box-shadow:0 2px 8px #0d5c6318}
+ tr[hidden]{display:none!important}
+ td,.cars td,td.n,td.msg{display:flex;gap:10px;justify-content:space-between;align-items:center;text-align:right;border:0!important;background:none!important;padding:4px 12px;min-width:0;overflow-wrap:anywhere}
+ td::before{content:attr(data-l);color:#5b7a80;font-size:12px;text-align:left;flex:0 0 88px}
+ td[data-l=""]::before{display:none}
+ td[data-l=""]{justify-content:flex-end}
+ td:empty{display:none}
+ td.msg{display:block;text-align:left}td.msg::before{display:none}
+ td>.stack{flex:1;min-width:0}
+ .period td:nth-child(n+9){display:none}
+ .phone{width:160px}
+ textarea#t{height:60vh}
+}
+</style>
+</head>
+<body>
+<header><h1>Check công & KPI tài xế</h1><div>Dữ liệu chỉ nằm trên máy này, không gửi đi đâu.</div></header>
+<main>
+<div class="drops">
+ <label class="drop" data-k="roster"><b>1. Danh sách tài xế của anh</b><span id="s-roster"></span><input type="file" accept=".xlsx"></label>
+ <label class="drop" data-k="data"><b>2. File công xuất hằng ngày</b><span id="s-data"></span><input type="file" accept=".xlsx" multiple></label>
+</div>
+<div id="msg"></div>
+<div class="layout"><nav id="tabs"></nav><div id="content"><div id="view"></div></div></div>
+<details><summary><b>Cách app đang chấm (anh kiểm tra và sửa)</b></summary>
+<p>Mức khoán: Mini 500.000; Premium 700.000 / 800.000; xe còn lại 680.000 / 760.000. Mốc cao là Thứ 6, 7, Chủ nhật. <b>RTO không áp khoán, chỉ theo dõi ví âm. Chưa tính ngày Lễ Tết và tài xế mới.</b></p>
+<p>Hệ số khoán <input type="number" id="k" step="0.05" min="0.5" max="1"> &nbsp; Đỏ khi doanh số dưới <input type="number" id="low" step="5" min="0" max="100"> % mức cần đạt</p>
+<p>🔴 Không có doanh số hoặc dưới ngưỡng đỏ. 🟡 Chưa đạt mức cần, hoặc nhận chuyến dưới 90%, hoặc tỷ lệ đáp ứng dưới 85%. 🟢 Còn lại.<br>
+"Nghi thiếu công": đạt đủ 3 điều kiện nhưng công chính = 0. Đây chỉ là dòng cần đối chiếu.</p>
+<button id="reset">Xoá toàn bộ dữ liệu đã lưu</button></details>
+</main>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const KEY="checkcong.v1";
+let S={roster:{},days:{},cars:null,phones:{},k:0.85,low:50};
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||"{}"))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){say("Không lưu được vào trình duyệt: "+e.message)}};
+const say=t=>$("#msg").textContent=t;
+const esc=v=>String(v??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const money=v=>Math.round(v).toLocaleString("vi-VN");
+
+/* ---------- đọc xlsx ---------- */
+async function unzip(buf){
+  const v=new DataView(buf),u=new Uint8Array(buf);let e=u.length-22;
+  while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw new Error("Không phải file .xlsx");
+  let p=v.getUint32(e+16,true);const files={};
+  for(let i=v.getUint16(e+10,true);i>0;i--){
+    const method=v.getUint16(p+10,true),size=v.getUint32(p+20,true),nl=v.getUint16(p+28,true),off=v.getUint32(p+42,true);
+    const name=new TextDecoder().decode(u.subarray(p+46,p+46+nl));
+    const start=off+30+v.getUint16(off+26,true)+v.getUint16(off+28,true);
+    files[name]={method,data:u.subarray(start,start+size)};
+    p+=46+nl+v.getUint16(p+30,true)+v.getUint16(p+32,true);
+  }
+  return async n=>{const f=files[n];if(!f)return null;
+    const s=new Blob([f.data]).stream();
+    return new Response(f.method?s.pipeThrough(new DecompressionStream("deflate-raw")):s).text()};
+}
+const xml=t=>new DOMParser().parseFromString(t,"application/xml");
+const all=(n,t)=>[...n.getElementsByTagNameNS("*",t)];
+const colNo=ref=>[...ref.replace(/\d+/g,"")].reduce((a,c)=>a*26+c.charCodeAt(0)-64,0)-1;
+async function readBook(file){
+  const get=await unzip(await file.arrayBuffer());
+  const ss=await get("xl/sharedStrings.xml");
+  const strings=ss?all(xml(ss),"si").map(si=>all(si,"t").filter(t=>t.parentNode.localName!=="rPh").map(t=>t.textContent).join("")):[];
+  const rels={};all(xml(await get("xl/_rels/workbook.xml.rels")),"Relationship").forEach(r=>rels[r.getAttribute("Id")]=r.getAttribute("Target"));
+  const sheets=all(xml(await get("xl/workbook.xml")),"sheet").map(s=>({name:s.getAttribute("name"),
+    path:rels[s.getAttribute("r:id")].replace(/^\//,"").replace(/^(?!xl\/)/,"xl/")}));
+  return {names:sheets.map(s=>s.name),async rows(name){
+    const d=xml(await get(sheets.find(s=>s.name===name).path));
+    return all(d,"row").map(r=>{const out=[];let i=0;
+      for(const c of all(r,"c")){
+        const ref=c.getAttribute("r");if(ref)i=colNo(ref);
+        const t=c.getAttribute("t"),val=all(c,"v")[0]?.textContent;
+        out[i++]=t==="s"?strings[+val]:t==="inlineStr"?all(c,"t").map(x=>x.textContent).join(""):t==="str"||t==="e"?val:val===undefined?"":+val;
+      }
+      return out});
+  }};
+}
+const norm=s=>String(s??"").normalize("NFC").trim().toLowerCase();
+function table(rows){
+  const h=rows.findIndex(r=>r&&Array.from(r).some(c=>norm(c)==="mã sap"));
+  if(h<0)return null;
+  const head=Array.from(rows[h],norm);
+  return {head,rows:rows.slice(h+1),get:(r,n)=>r[head.indexOf(norm(n))]??""};
+}
+function isoDate(v){
+  if(typeof v==="number"&&v>40000)return new Date(Math.round((v-25569)*864e5)).toISOString().slice(0,10);
+  const m=String(v).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  return m?`${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`:null;
+}
+const dmy=d=>d.split("-").reverse().join("/");
+const num=v=>Number(v)||0;
+
+/* số điện thoại: nhận cả số bị Excel làm mất số 0 đầu */
+const PHONE=/(?<!\d)(?:\+?84|0)?[35789](?:[ .-]?\d){8}(?!\d)/;
+const phoneOf=v=>{const m=String(v).match(PHONE);return m?"0"+m[0].replace(/\D/g,"").slice(-9):""};
+
+/* ---------- danh sách xe: tạo từ danh sách tài xế ---------- */
+const CAR_HEAD=["STT","Số khung","Biển số xe","Tài xế","Loại xe","Mục đích","Model","Dòng xe","Depot","Đội xe","Tổ xe","Ngày về Depot","Trạng thái cấp 1","Trạng thái cấp 2","Trạng thái cấp 3","Trạng thái tân trang"];
+const NORMAL=["Xe đủ điều kiện vận doanh","Xe vận doanh","Xe vận doanh hằng ngày"];
+const STATUSES=[NORMAL,["Xe đủ điều kiện vận doanh","Xe thiếu tx chờ tuyển dụng","Chờ tuyển dụng TXTX"],["Xe đủ điều kiện vận doanh","Xe nằm","Xe nằm tại công an"],["Xe đủ điều kiện vận doanh","Xe nằm","Xe nằm xưởng"],["Xe chờ làm thủ tục","Xe đang làm thủ tục","Xe chờ đăng kiểm"]];
+const newCar=(plate,driver,model)=>{const r=CAR_HEAD.map(()=>"");r[2]=plate;r[3]=driver;r[6]=model;NORMAL.forEach((v,i)=>r[12+i]=v);return r};
+/* giữ lại những gì anh đã sửa, khớp theo biển số */
+function buildCars(){
+  const old={};if(S.carsGen)S.cars.forEach((t,k)=>t.rows.forEach(r=>old[key(r[2])]={r,k}));
+  const cars={};
+  for(const x of Object.values(S.roster)){
+    const k=key(x.bks);if(!k)continue;
+    const c=cars[k]??={plate:x.bks,names:[],model:x.model||"",rto:0};
+    c.names.push(x.ten);if(x.rto)c.rto=1;
+  }
+  const sheets=[[],[]];
+  for(const[k,c]of Object.entries(cars)){
+    const r=old[k]?.r||newCar(c.plate,"",c.model);r[3]=c.names.join(" / ");r[6]=c.model||r[6];sheets[c.rto].push(r);delete old[k];
+  }
+  for(const o of Object.values(old)){o.r[3]="";sheets[o.k].push(o.r)}
+  S.cars=[{name:"Xe vận hành",head:CAR_HEAD,rows:sheets[0]},{name:"Xe TX RTO",head:CAR_HEAD,rows:sheets[1]}];
+  S.carsGen=1;
+}
+
+/* ---------- nạp file ---------- */
+const load={
+ async roster(files){
+  const b=await readBook(files[0]);
+  const daily=b.names.filter(n=>/^\d+$/.test(n.trim()));
+  const name=daily.length?daily[daily.length-1]:b.names[0];
+  const t=table(await b.rows(name));
+  if(!t)throw new Error("Không thấy cột 'Mã SAP' trong sheet "+name);
+  const r={};
+  for(const x of t.rows){const id=String(t.get(x,"Mã SAP")).trim(),ten=String(t.get(x,"Họ & tên")).trim();
+    if(id&&ten){r[id]={ten,bks:t.get(x,"Biển số"),model:t.get(x,"Model")};
+        const col=t.head.findIndex(h=>/điện thoại|sđt|sdt|phone/.test(h)),sdt=col<0?"":phoneOf(String(x[col]??""));
+        if(sdt)S.phones[id]=sdt}}
+  const rtoName=b.names.find(n=>norm(n)==="rto");
+  if(rtoName)for(const x of await b.rows(rtoName)){const id=String(x?.[1]??"").trim();if(r[id])r[id].rto=1}
+  const old=S.roster,had=Object.keys(old).length;
+  const added=Object.keys(r).filter(id=>!old[id]),gone=Object.keys(old).filter(id=>!r[id]);
+  const names=(ids,from)=>ids.slice(0,15).map(id=>from[id].ten).join(", ")+(ids.length>15?"...":"");
+  S.roster=r;S.rosterFrom=`${files[0].name} (sheet ${name})`;
+  for(const id in S.unknown||{})if(r[id])delete S.unknown[id];
+  buildCars();
+  let m=`Đã nạp ${Object.keys(r).length} tài xế.`;
+  if(!had)return m+" Giờ anh nạp file công (ô 2).";
+  m+=" Số liệu các ngày cũ vẫn giữ nguyên.";
+  if(added.length)m+=`
+Mới thêm ${added.length}: ${names(added,r)}. Muốn có số liệu cũ của họ, anh nạp lại file công những ngày đó.`;
+  if(gone.length)m+=`
+Không còn trong danh sách ${gone.length}: ${names(gone,old)}.`;
+  return m;
+ },
+ async data(files){
+  if(!Object.keys(S.roster).length)throw new Error("Hãy nạp danh sách tài xế (ô 1) trước.");
+  let kept=0,skipped=0;const dates=new Set(),others=[];
+  const mine=new Set();
+  Object.values(S.roster).forEach(x=>mine.add(key(x.bks)));
+  for(const f of files){
+    const b=await readBook(f);let found=false;
+    for(const n of b.names){
+      const t=table(await b.rows(n));
+      if(!t||!t.head.includes(norm("Doanh số")))continue;
+      found=true;
+      for(const x of t.rows){
+        const id=String(t.get(x,"Mã SAP")).trim();
+        const d=isoDate(t.get(x,"Ngày phân công"))||isoDate(t.get(x,"Bắt đầu ca"));
+        if(!id||!d)continue;
+        if(!S.roster[id]){skipped++;others.push({id,d,ten:t.get(x,"Họ & tên"),bks:t.get(x,"Biển số"),ds:num(t.get(x,"Doanh số"))});continue}
+        (S.days[d]??={})[id]={bks:t.get(x,"Biển số"),model:t.get(x,"Model"),mh:t.get(x,"Mô hình vận doanh"),
+          ma:t.get(x,"Hệ thống chấm công"),ten:t.get(x,"Tên chấm công"),ds:num(t.get(x,"Doanh số")),cong:num(t.get(x,"Công chính")),
+          ar:num(t.get(x,"Tỉ lệ nhận chuyến")),cr:num(t.get(x,"Tỷ lệ đáp ứng")),cuoc:num(t.get(x,"Số cuốc xe hoàn thành")),online:t.get(x,"Thời gian online")};
+        kept++;dates.add(d);
+      }
+    }
+    if(!found)throw new Error(f.name+": không đúng mẫu file công.");
+  }
+  S.sel=[...dates].sort().pop()||S.sel;
+  Object.values(S.days).forEach(day=>Object.values(day).forEach(x=>mine.add(key(x.bks))));
+  mine.delete("");
+  S.unknown??={};const found=new Set();
+  for(const o of others){if(!mine.has(key(o.bks)))continue;found.add(o.id);if(!S.unknown[o.id]||S.unknown[o.id].d<=o.d)S.unknown[o.id]=o}
+  return `Đã nạp ${dates.size} ngày, ${kept} dòng của tài xế anh (bỏ qua ${skipped} dòng người khác).`+(found.size?`
+⚠ Có ${found.size} người ngoài danh sách chạy xe của anh, xem cuối tab "Cần gọi".`:"");
+ }
+};
+document.querySelectorAll(".drop").forEach(el=>{
+  const input=el.querySelector("input");
+  const run=async files=>{if(!files.length)return;say("Đang đọc file...");
+    try{const m=await load[el.dataset.k](files);save();render();say(m)}catch(e){say("⚠ "+e.message)}input.value=""};
+  input.onchange=()=>run([...input.files]);
+  el.ondragover=e=>{e.preventDefault();el.classList.add("over")};
+  el.ondragleave=()=>el.classList.remove("over");
+  el.ondrop=e=>{e.preventDefault();el.classList.remove("over");run([...e.dataTransfer.files])};
+});
+
+/* ---------- tính toán ---------- */
+function quota(d,r){
+  const wd=new Date(d+"T00:00:00Z").getUTCDay(),hi=wd===5||wd===6||wd===0;
+  if(/MINIO/i.test(r.model))return 500000;
+  if(/premium/i.test(r.mh))return hi?800000:700000;
+  return hi?760000:680000;
+}
+function judge(d,id){
+  const r=S.days[d][id],need=quota(d,r)*S.k,why=[];
+  const off=/^nghỉ/i.test(r.ten)||/^(OFF|UN)/.test(r.ma);
+  const rto=!!S.roster[id].rto||/rto/i.test(r.mh);
+  let lv="g";
+  if(rto){lv="t";why.push("RTO không áp khoán")}
+  else if(off&&!r.ds){lv="o";why.push(r.ten||"Nghỉ")}
+  else if(!r.ds){lv="r";why.push("Không có doanh số")}
+  else{
+    if(r.ds<need){lv=r.ds<need*S.low/100?"r":"y";why.push("Thiếu "+money(need-r.ds))}
+    if(r.ar<90){why.push("Nhận chuyến "+r.ar+"%");if(lv==="g")lv="y"}
+    if(r.cr<85){why.push("Đáp ứng "+r.cr+"%");if(lv==="g")lv="y"}
+  }
+  const miss=!rto&&!r.cong&&r.ds>=need&&r.ar>=90&&r.cr>=85;
+  if(miss)why.push("Nghi thiếu công");
+  return {id,...S.roster[id],...r,rto,need:rto?0:need,lv,why:why.join("; "),miss};
+}
+function zeroStreak(d,id){
+  let n=0;for(const x of Object.keys(S.days).sort().reverse()){if(x>d)continue;const r=S.days[x][id];if(!r||r.ds)break;n++}return n;
+}
+const periodOf=d=>{let[y,m,day]=d.split("-").map(Number);if(day>=26){m++;if(m>12){m=1;y++}}return `${y}-${String(m).padStart(2,"0")}`};
+function periodRows(p,upTo){
+  const dates=Object.keys(S.days).filter(d=>periodOf(d)===p&&d<=upTo).sort();
+  const rows=Object.entries(S.roster).map(([id,x])=>{
+    const v=dates.map(d=>S.days[d][id]?.ds??"");
+    const total=v.reduce((a,b)=>a+num(b),0),ca=v.filter(n=>n>0).length;
+    return {id,...x,v,total,ca,avg:ca?total/ca:0,cong:dates.reduce((a,d)=>a+(S.days[d][id]?.cong||0),0),
+      miss:dates.filter(d=>S.days[d][id]&&judge(d,id).miss).length};
+  }).sort((a,b)=>b.total-a.total);
+  return {dates,rows};
+}
+
+/* ---------- xuất xlsx ---------- */
+const CRC=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0});
+const crc=u=>{let c=-1;for(const b of u)c=CRC[(c^b)&255]^(c>>>8);return(c^-1)>>>0};
+function zip(files){
+  const enc=new TextEncoder(),parts=[],dir=[];let off=0;
+  const head=(len,fields)=>{const v=new DataView(new ArrayBuffer(len));let p=0;for(const[s,x]of fields){s===2?v.setUint16(p,x,true):v.setUint32(p,x,true);p+=s}return new Uint8Array(v.buffer)};
+  for(const[name,text]of files){
+    const n=enc.encode(name),d=enc.encode(text),c=crc(d);
+    const common=[[2,20],[2,0x800],[2,0],[4,0x210000],[4,c],[4,d.length],[4,d.length],[2,n.length],[2,0]];
+    parts.push(head(30,[[4,0x04034b50],...common]),n,d);
+    dir.push(head(46,[[4,0x02014b50],[2,20],...common,[2,0],[2,0],[2,0],[4,0],[4,off]]),n);
+    off+=30+n.length+d.length;
+  }
+  const size=dir.reduce((a,b)=>a+b.length,0);
+  return new Blob([...parts,...dir,head(22,[[4,0x06054b50],[2,0],[2,0],[2,files.length],[2,files.length],[4,size],[4,off],[2,0]])]);
+}
+function download(name,sheets){
+  const x=v=>esc(String(v).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,""));
+  const sheet=rows=>`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rows.map(r=>`<row>${r.map(v=>typeof v==="number"?`<c><v>${v}</v></c>`:`<c t="inlineStr"><is><t>${x(v??"")}</t></is></c>`).join("")}</row>`).join("")}</sheetData></worksheet>`;
+  const R="http://schemas.openxmlformats.org/officeDocument/2006/relationships",T="application/vnd.openxmlformats-officedocument.spreadsheetml.";
+  const files=[
+    ["[Content_Types].xml",`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${T}sheet.main+xml"/>${sheets.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="${T}worksheet+xml"/>`).join("")}</Types>`],
+    ["_rels/.rels",`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ["xl/workbook.xml",`<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${R}"><sheets>${sheets.map((s,i)=>`<sheet name="${x(s.name.slice(0,31))}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join("")}</sheets></workbook>`],
+    ["xl/_rels/workbook.xml.rels",`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_,i)=>`<Relationship Id="rId${i+1}" Type="${R}/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join("")}</Relationships>`],
+    ...sheets.map((s,i)=>[`xl/worksheets/sheet${i+1}.xml`,sheet(s.rows)])];
+  const a=document.createElement("a");a.href=URL.createObjectURL(zip(files));a.download=name;a.click();
+}
+
+/* ---------- giao diện ---------- */
+let tab="today",filter="r";
+const TABS={today:"📞 Cần gọi",period:"📊 Cộng dồn kỳ",zalo:"💬 Tin nhắn Zalo",cars:"🚗 Báo cáo xe",wallet:"💳 Ví âm RTO"};
+const LV={r:"Gọi ngay",y:"Cần nhắc",g:"Đạt",o:"Nghỉ",t:"RTO"};
+function render(){
+  $("#s-roster").textContent=Object.keys(S.roster).length?`${Object.keys(S.roster).length} tài xế`:"Chọn hoặc kéo file danh sách tài xế";
+  const dates=Object.keys(S.days).sort();
+  $("#s-data").textContent=dates.length?`${dates.length} ngày, mới nhất ${dmy(dates.at(-1))}`:"Chọn hoặc kéo file công của công ty";
+  $("#k").value=S.k;$("#low").value=S.low;
+  $("#tabs").innerHTML=Object.entries(TABS).map(([k,v])=>`<button data-t="${k}" class="${k===tab?"on":""}">${v}</button>`).join("")+
+    (dates.length?`<select id="day">${[...dates].reverse().map(d=>`<option value="${d}">Ngày ${dmy(d)}</option>`).join("")}</select>`:"");
+  $("#tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;render()});
+  if(!dates.includes(S.sel))S.sel=dates.at(-1);
+  if($("#day")){$("#day").value=S.sel;$("#day").onchange=e=>{S.sel=e.target.value;save();render()}}
+  if(tab==="cars")return renderCars();
+  if(tab==="wallet")return renderWallet();
+  if(!dates.length){$("#view").innerHTML="<p>Nạp file ở ô 1 rồi ô 2 để xem kết quả.</p>";return}
+  ({today:renderToday,period:renderPeriod,zalo:renderZalo})[tab](S.sel);
+}
+const tableHtml=(head,rows)=>`<div class="box"><table><tr>${head.map(h=>`<th>${h}</th>`).join("")}</tr>${rows.join("")}</table></div>`;
+const todayList=d=>Object.keys(S.days[d]).filter(id=>S.roster[id]).map(id=>judge(d,id));
+function renderToday(d){
+  const L=todayList(d),count=k=>L.filter(x=>x.lv===k).length,miss=L.filter(x=>x.miss).length;
+  const absent=Object.keys(S.roster).length-L.length;
+  const cards=[["","Tổng doanh số",money(L.reduce((a,x)=>a+x.ds,0))],["r","🔴 Gọi ngay",count("r")],["y","🟡 Cần nhắc",count("y")],["g","🟢 Đạt",count("g")],["","Nghỉ",count("o")],["y","Nghi thiếu công",miss],["","RTO (không khoán)",count("t")],["","Không có trong file",absent]];
+  const show=L.filter(x=>filter==="all"||(filter==="miss"?x.miss:x.lv===filter)).sort((a,b)=>a.ds-b.ds);
+  $("#view").innerHTML=`<div class="cards">${cards.map(c=>`<div class="card ${c[0]}">${c[1]}<b>${c[2]}</b></div>`).join("")}</div>
+  <div class="bar" id="f">${[["r","Gọi ngay"],["y","Cần nhắc"],["g","Đạt"],["o","Nghỉ"],["miss","Nghi thiếu công"],["t","RTO"],["all","Tất cả"]].map(([k,v])=>`<button data-f="${k}" class="${k===filter?"on":""}">${v}</button>`).join("")}<button id="x" class="main">Xuất Excel danh sách này</button></div>`+
+  tableHtml(["Mức","Tài xế","Số điện thoại","Mã SAP","Biển số","Doanh số","Cần đạt","Cuốc","Online","Công","Ngày liền không DS","Lý do"],
+    show.map(x=>`<tr><td><span class="tag ${x.lv==="t"?"b":x.lv}">${LV[x.lv]}</span></td><td>${esc(S.roster[x.id].ten)}${x.rto?" (RTO)":""}</td><td><input class="phone" data-p="${x.id}" value="${esc(S.phones[x.id]||"")}" placeholder="thêm số"></td><td>${esc(x.id)}</td><td>${esc(x.bks)}</td><td class="n">${money(x.ds)}</td><td class="n">${x.rto?"":money(x.need)}</td><td class="n">${x.cuoc}</td><td>${esc(x.online)}</td><td class="n">${x.cong}</td><td class="n">${zeroStreak(d,x.id)||""}</td><td>${esc(x.why)}</td></tr>`));
+  $("#view").insertAdjacentHTML("beforeend",`<details><summary><b>Thêm số điện thoại hàng loạt</b> (đã có ${Object.keys(S.phones).length} số)</summary><p>Dán danh sách, mỗi dòng gồm mã SAP hoặc biển số hoặc họ tên, kèm số điện thoại. Chép 2 cột từ Excel là được.</p><textarea id="pp" style="height:120px"></textarea><div class="bar"><button id="ppb" class="main">Lưu số điện thoại</button></div></details>`);
+  const un=Object.values(S.unknown||{}).filter(o=>!S.roster[o.id]).sort((a,b)=>b.d.localeCompare(a.d)||b.ds-a.ds);
+  if(un.length)$("#view").insertAdjacentHTML("beforeend",`<details><summary><b>⚠ ${un.length} người ngoài danh sách chạy xe của anh</b></summary><p>Họ có thể là tài xế mới, hoặc người chạy xe dùng chung. Nếu là người của anh, thêm vào file danh sách tài xế rồi nạp lại ô 1.</p>${tableHtml(["Họ tên","Mã SAP","Biển số","Ngày gần nhất","Doanh số ngày đó"],un.map(o=>`<tr><td>${esc(o.ten)}</td><td>${esc(o.id)}</td><td>${esc(o.bks)}</td><td>${dmy(o.d)}</td><td class="n">${money(o.ds)}</td></tr>`))}</details>`);
+  $("#view").querySelectorAll("[data-p]").forEach(i=>i.onchange=()=>{const v=phoneOf(i.value);if(i.value.trim()&&!v){say("Số điện thoại chưa đúng: "+i.value);return}v?S.phones[i.dataset.p]=v:delete S.phones[i.dataset.p];i.value=v;save()});
+  $("#ppb").onclick=()=>{let ok=0;const bad=[];
+    for(const line of $("#pp").value.split(/\r?\n/).filter(l=>l.trim())){
+      const v=phoneOf(line),id=v&&findDriver(line.replace(PHONE," "));
+      if(id){S.phones[id]=v;ok++}else bad.push(line.trim())}
+    save();render();say(`Đã lưu ${ok} số.`+(bad.length?`\nKhông khớp được ${bad.length} dòng:\n${bad.slice(0,10).join("\n")}`:""))};
+  $("#f").querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{filter=b.dataset.f;render()});
+  $("#x").onclick=()=>download(`can-xu-ly-${d}.xlsx`,[{name:"Ngày "+d,rows:[["Mức","Họ tên","Số điện thoại","Mã SAP","Biển số","Doanh số","Cần đạt","Cuốc","Công","Lý do"],
+    ...show.map(x=>[LV[x.lv]||"",S.roster[x.id].ten,S.phones[x.id]||"",x.id,x.bks,x.ds,x.rto?"":Math.round(x.need),x.cuoc,x.cong,x.why])]}]);
+}
+function renderPeriod(d){
+  const p=periodOf(d),{dates,rows}=periodRows(p,d);
+  const head=["MSNV","Họ tên","BKS","Tổng doanh số","Số ca KD","BQ doanh số","Công chính","Nghi thiếu công",...dates.map(x=>dmy(x).slice(0,5))];
+  const data=rows.map(r=>[r.id,r.ten,r.bks,r.total,r.ca,Math.round(r.avg),r.cong,r.miss,...r.v]);
+  $("#view").innerHTML=`<div class="bar"><b>Kỳ tháng ${p.slice(5)}/${p.slice(0,4)} (26 đến 25): có dữ liệu ${dates.length} ngày, từ ${dmy(dates[0])} đến ${dmy(dates.at(-1))}</b><button id="x" class="main">Xuất Excel</button></div>`+
+    '<div class="period">'+tableHtml(head,data.map(r=>`<tr>${r.map((v,i)=>typeof v==="number"?`<td class="n">${i===3||i===5||i>7?money(v):v}</td>`:`<td>${esc(v)}</td>`).join("")}</tr>`))+'</div>';
+  $("#x").onclick=()=>download(`cong-don-ky-${p}.xlsx`,[{name:"TDT",rows:[head,...data]}]);
+}
+function driverMsg(d,x){
+  const day=dmy(d),ten=S.roster[x.id].ten,xe=x.bks?` (xe ${x.bks})`:"";
+  const lines=[`Chào anh/chị ${ten}${xe}.`];
+  if(!x.ds)lines.push(`Ngày ${day} em chưa thấy xe anh/chị có doanh số. Anh/chị gặp khó khăn gì báo em biết nhé.`);
+  else{
+    lines.push(x.ds<x.need?`Ngày ${day} doanh số của anh/chị là ${money(x.ds)}đ, còn thiếu ${money(x.need-x.ds)}đ so với mức cần đạt ${money(x.need)}đ.`:`Ngày ${day} doanh số của anh/chị là ${money(x.ds)}đ.`);
+    if(x.ar<90)lines.push(`Tỉ lệ nhận chuyến ${x.ar}% (cần từ 90%).`);
+    if(x.cr<85)lines.push(`Tỉ lệ đáp ứng ${x.cr}% (cần từ 85%).`);
+    lines.push("Anh/chị cố gắng cải thiện nhé, cần hỗ trợ gì cứ báo em.");
+  }
+  return lines.join("\n");
+}
+let zaloMode="one",zaloLv="r";
+const sent=new Set();
+function renderZalo(d){
+  const L=todayList(d),name=x=>S.roster[x.id].ten+(x.bks?` (${x.bks})`:"");
+  const red=L.filter(x=>x.lv==="r").sort((a,b)=>a.ds-b.ds),top=[...L].sort((a,b)=>b.ds-a.ds).slice(0,10),run=L.filter(x=>x.ds>0);
+  const texts={
+    group:`📊 DOANH SỐ NGÀY ${dmy(d)}\nXe có doanh số: ${run.length}/${L.length}\nTổng: ${money(run.reduce((a,x)=>a+x.ds,0))}đ\nĐạt chỉ tiêu: ${L.filter(x=>x.lv==="g").length} anh chị\n\n🏆 TOP 10\n${top.map((x,i)=>`${i+1}. ${name(x)}: ${money(x.ds)}đ`).join("\n")}\n\nCảm ơn anh chị em, cùng cố gắng nhé!`,
+    call:`DANH SÁCH CẦN GỌI - ${dmy(d)} (${red.length} tài xế)\n${red.map((x,i)=>`${i+1}. ${name(x)} - ${S.phones[x.id]||"chưa có SĐT"} - ${money(x.ds)}đ - ${x.why}`).join("\n")}`};
+  const modes=[["one","Nhắn riêng từng tài xế"],["group","Đăng nhóm tài xế"],["call","Danh sách để gọi"]];
+  const bar=`<div class="bar">${modes.map(([k,v])=>`<button data-m="${k}" class="${k===zaloMode?"on":""}">${v}</button>`).join("")}${zaloMode==="one"?"":'<button id="cp" class="main">📋 Sao chép</button>'}</div>`;
+  if(zaloMode==="one"){
+    const list=L.filter(x=>x.lv===zaloLv).sort((a,b)=>a.ds-b.ds);
+    $("#view").innerHTML=bar+`<div class="bar">${["r","y"].map(k=>`<button data-l="${k}" class="${k===zaloLv?"on":""}">${LV[k]} (${L.filter(x=>x.lv===k).length})</button>`).join("")}</div>`+
+      tableHtml(["Tài xế","Số điện thoại","Tin nhắn",""],list.map(x=>`<tr><td>${esc(S.roster[x.id].ten)}<br><small>${esc(x.bks)}</small></td><td>${esc(S.phones[x.id]||"")}</td><td class="msg" style="white-space:pre-line">${esc(driverMsg(d,x))}</td><td><button data-c="${x.id}" class="main">${sent.has(d+x.id)?"✔ Đã chép":"📋 Sao chép"}</button></td></tr>`));
+    $("#view").querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>{zaloLv=b.dataset.l;render()});
+    $("#view").querySelectorAll("[data-c]").forEach(b=>b.onclick=async()=>{await copy(driverMsg(d,judge(d,b.dataset.c)));sent.add(d+b.dataset.c);b.textContent="✔ Đã chép"});
+  }else{
+    $("#view").innerHTML=bar+'<textarea id="t"></textarea>';
+    $("#t").value=texts[zaloMode];
+    $("#cp").onclick=async()=>{await copy($("#t").value);say("Đã sao chép, anh dán vào Zalo.")};
+  }
+  $("#view").querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{zaloMode=b.dataset.m;render()});
+}
+/* gắn tên cột cho từng ô để điện thoại hiển thị dạng thẻ */
+new MutationObserver(()=>document.querySelectorAll("#view table").forEach(t=>{
+  const head=[...t.rows[0]?.cells||[]].map(c=>c.textContent);
+  [...t.rows].slice(1).forEach(r=>[...r.cells].forEach((c,i)=>c.dataset.l=head[i]||""));
+})).observe(document.querySelector("#view"),{childList:true,subtree:true});
+
+/* ---------- ví âm ---------- */
+const key=v=>String(v??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/gi,"d").toLowerCase().replace(/[^a-z0-9]/g,"");
+const PLATE=/\d{2}[a-z]{1,2}[-.\s]*\d{3}\.?\d{2}/gi;
+const isRto=id=>!!S.roster[id]?.rto||Object.values(S.days).some(day=>/rto/i.test(day[id]?.mh||""));
+const plateOf=id=>{for(const d of Object.keys(S.days).sort().reverse())if(S.days[d][id]?.bks)return S.days[d][id].bks;return S.roster[id]?.bks||""};
+function findDriver(line){
+  const ids=Object.keys(S.roster),tokens=line.match(/\d+/g)||[];
+  let hit=ids.filter(id=>tokens.includes(id));
+  if(!hit.length){const plates=(line.match(PLATE)||[]).map(key);hit=ids.filter(id=>plates.includes(key(plateOf(id))))}
+  if(!hit.length){const l=key(line);hit=ids.filter(id=>l.includes(key(S.roster[id].ten)))}
+  if(hit.length>1){const r=hit.filter(isRto);if(r.length)hit=r}
+  return hit.length===1?hit[0]:null;
+}
+/* chỉ lấy số có dấu trừ đứng riêng, để không nhầm với biển số hay ngày tháng */
+function negative(line){
+  const m=line.replace(PLATE," ").match(/(?<![\p{L}\d])[-−–]\s?(\d{1,3}(?:[.,]\d{3})+|\d{4,})(?!\d)/u);
+  return m?Number(m[1].replace(/[.,]/g,"")):0;
+}
+const walletMsg=(day,amount)=>{const[y,m,d]=day.split("-").map(Number);
+  return `Hôm nay ${d}.${m}.${y}. Hiện tại xe anh đang Âm Ví -${money(amount)} anh xem nạp ví vào tránh trường hợp công ty khóa sạc nhé`};
+async function copy(text){
+  try{await navigator.clipboard.writeText(text)}catch(e){const t=document.createElement("textarea");t.value=text;document.body.append(t);t.select();document.execCommand("copy");t.remove()}
+}
+let walletNote="";
+function renderWallet(){
+  if(!Object.keys(S.roster).length){$("#view").innerHTML="<p>Nạp danh sách tài xế ở ô 1 trước.</p>";return}
+  const today=new Date().toLocaleDateString("sv"),w=S.wallet||{day:today,items:{}};
+  const list=Object.entries(w.items).filter(([id])=>S.roster[id]).sort((a,b)=>b[1]-a[1]);
+  const label=id=>`${S.roster[id].ten} - ${plateOf(id)} - ${id}`;
+  const drivers=Object.keys(S.roster).sort((a,b)=>isRto(b)-isRto(a));
+  $("#view").innerHTML=`<p><b>Cách 1:</b> bôi đen bảng ví trên hệ thống công ty, Ctrl+C, rồi dán vào ô dưới. Mỗi tài xế một dòng, số âm có dấu trừ.</p>
+  <textarea id="paste" placeholder="Ctrl+V vào đây"></textarea>
+  <div class="bar"><button id="read" class="main">Đọc dữ liệu vừa dán (thay danh sách cũ)</button></div>
+  <div class="bar"><b>Cách 2:</b><input type="search" id="who" list="dl" placeholder="Gõ tên, biển số hoặc mã" size="42"><datalist id="dl">${drivers.map(id=>`<option value="${esc(label(id))}">`).join("")}</datalist><input type="search" id="amt" inputmode="numeric" placeholder="Số tiền âm"><button id="add">Thêm</button></div>
+  <p id="note" style="white-space:pre-line;color:var(--red)">${esc(walletNote)}</p>
+  <div class="bar"><b>${list.length} tài xế âm ví (số liệu ngày ${dmy(w.day)}), tổng -${money(list.reduce((a,x)=>a+x[1],0))}</b>${list.length?'<button id="clear">Xoá danh sách</button>':""}</div>
+  ${w.day!==today&&list.length?'<p style="color:var(--red)"><b>Đây là số liệu ngày cũ. Anh nhập lại số hôm nay trước khi gửi.</b></p>':""}`+
+  tableHtml(["Tài xế","Biển số","Ví âm","Tin nhắn",""],list.map(([id,v])=>`<tr><td>${esc(S.roster[id].ten)}${isRto(id)?" (RTO)":" (không phải RTO)"}<br><small>${esc(id)}</small></td><td>${esc(plateOf(id))}</td><td class="n">-${money(v)}</td><td class="msg">${esc(walletMsg(w.day,v))}</td><td><button data-c="${id}" class="main">📋 Sao chép</button> <button data-x="${id}">Xoá</button></td></tr>`));
+  const commit=items=>{S.wallet={day:today,items};save();render()};
+  const current=()=>w.day===today?{...w.items}:{};
+  $("#read").onclick=()=>{
+    const items={},bad=[];
+    for(const line of $("#paste").value.split(/\r?\n/)){
+      const v=negative(line);if(!v)continue;
+      const id=findDriver(line);id?items[id]=v:bad.push(line.trim());
+    }
+    if(!Object.keys(items).length&&!bad.length){$("#note").textContent="Không thấy dòng nào có số âm. Anh gửi em đoạn vừa dán để em chỉnh cách đọc.";return}
+    walletNote=bad.length?`${bad.length} dòng âm không khớp được tài xế, anh thêm tay:\n${bad.join("\n")}`:"";
+    commit(items);
+  };
+  $("#add").onclick=()=>{
+    const q=$("#who").value.trim(),id=drivers.find(i=>label(i)===q)||findDriver(q),v=Number($("#amt").value.replace(/\D/g,""));
+    if(!id||!v){$("#note").textContent="Chọn đúng một tài xế trong danh sách gợi ý và nhập số tiền.";return}
+    walletNote="";commit({...current(),[id]:v});
+  };
+  if($("#clear"))$("#clear").onclick=()=>{if(confirm("Xoá danh sách ví âm?")){walletNote="";commit({})}};
+  $("#view").querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{const items={...w.items};delete items[b.dataset.x];S.wallet={day:w.day,items};save();render()});
+  $("#view").querySelectorAll("[data-c]").forEach(b=>b.onclick=async()=>{await copy(walletMsg(w.day,w.items[b.dataset.c]));b.textContent="✔ Đã chép"});
+}
+let carSheet=0,carF={q:""};
+function renderCars(){
+  if(!Object.keys(S.roster).length){$("#view").innerHTML="<p>Nạp danh sách tài xế ở ô 1 trước.</p>";return}
+  if(!S.carsGen){buildCars();save()}
+  const s=S.cars[carSheet]||S.cars[0],col=n=>s.head.findIndex(c=>norm(c)===norm(n));
+  const extra=["Số khung","Đội xe","Tổ xe"].map(col);
+  const plateCol=col("Biển số xe"),modelCol=col("Model");
+  const driver=col("Tài xế"),status=["Trạng thái cấp 1","Trạng thái cấp 2","Trạng thái cấp 3"].map(col).filter(c=>c>=0);
+  const filters=[col("Model"),...status].filter(c=>c>=0);
+  const opts=c=>[...new Set([...STATUSES.map(v=>c>=12&&c<=14?v[c-12]:""),...S.cars.flatMap(t=>t.rows.map(r=>r[c]))].filter(Boolean))].sort();
+  const st=col("Trạng thái cấp 3"),sum={};s.rows.forEach(r=>{if(r[st])sum[r[st]]=(sum[r[st]]||0)+1});
+  const field=(r,i,c)=>`<input class="s" data-r="${i}" data-c="${c}" value="${esc(r[c])}" placeholder="${esc(s.head[c])}" title="${esc(s.head[c])}">`;
+  const pick=(r,i,c)=>`<select data-r="${i}" data-c="${c}" title="${esc(s.head[c])}">${["",...opts(c)].map(o=>`<option value="${esc(o)}"${String(r[c])===String(o)?" selected":""}>${esc(o)||"(trống)"}</option>`).join("")}</select>`;
+  const row=(r,i)=>`<tr data-i="${i}"><td></td><td><span><b>${esc(r[plateCol])}</b><br><small>${esc(r[modelCol])}</small></span></td><td><div class="stack"><textarea rows="1" data-r="${i}" data-c="${driver}" placeholder="(chưa có tài xế)">${esc(r[driver])}</textarea></div></td><td><div class="stack">${extra.map(c=>field(r,i,c)).join("")}</div></td><td><div class="stack">${status.map(c=>pick(r,i,c)).join("")}</div></td><td><button data-del="${i}" title="Xoá xe này">✕</button></td></tr>`;
+  $("#view").innerHTML=`<div class="bar">${S.cars.map((t,i)=>`<button data-s="${i}" class="${t===s?"on":""}">${esc(t.name)} (${t.rows.length})</button>`).join("")}<button id="addcar">+ Thêm xe</button><button id="x" class="main">Xuất báo cáo Excel</button></div>
+  <div class="cards">${Object.entries(sum).map(([k,v])=>`<div class="card click${carF[st]===k?" on":""}" data-card="${esc(k)}">${esc(k)}<b>${v}</b></div>`).join("")}</div>
+  <div class="bar"><input type="search" id="q" placeholder="🔍 Tìm biển số hoặc tài xế" size="28" value="${esc(carF.q)}">${filters.map(c=>`<select data-fc="${c}"><option value="">${esc(s.head[c])}: tất cả</option>${opts(c).map(o=>`<option value="${esc(o)}"${carF[c]===String(o)?" selected":""}>${esc(o)}</option>`).join("")}</select>`).join("")}<button id="clr">Bỏ lọc</button><b id="cnt"></b></div>`+
+  tableHtml(["STT","Xe","Tài xế","Thông tin xe","Trạng thái cấp 1, 2, 3",""],s.rows.map(row)).replace('class="box"','class="box cars"');
+  $("#view").querySelector(".box").insertAdjacentHTML("beforebegin",`<div class="bar"><b>Điền nhanh cho các xe đang hiện:</b><input type="search" id="doi" placeholder="Đội xe"><input type="search" id="to" placeholder="Tổ xe"><button id="fill">Điền</button></div>
+  <details style="margin:0 0 12px"><summary><b>Dán Số khung, Đội xe, Tổ xe từ Excel</b></summary><p>Chép cả <b>dòng tiêu đề</b> (phải có cột "Biển số xe") và các dòng xe, rồi dán vào đây. Ô trống sẽ không đè dữ liệu đang có.</p><textarea id="cp2" style="height:120px"></textarea><div class="bar"><button id="cpb" class="main">Điền vào báo cáo</button></div></details>`);
+  $("#fill").onclick=()=>{const v=[$("#doi").value.trim(),$("#to").value.trim()];if(!v[0]&&!v[1]){say("Anh nhập Đội xe hoặc Tổ xe trước.");return}
+    const shown=[...$("#view").querySelectorAll("tr[data-i]")].filter(t=>!t.hidden);
+    if(!confirm(`Điền cho ${shown.length} xe đang hiện?`))return;
+    shown.forEach(t=>v.forEach((x,j)=>{if(x)s.rows[t.dataset.i][extra[j+1]]=x}));save();render()};
+  $("#cpb").onclick=()=>{const lines=$("#cp2").value.split(/\r?\n/).map(l=>l.split("\t"));
+    const h=lines.findIndex(l=>l.some(c=>key(c)==="biensoxe"||key(c)==="bienso"));
+    if(h<0){say("Chưa thấy dòng tiêu đề có cột Biển số xe.");return}
+    const head=lines[h].map(key),pc=head.findIndex(c=>c==="biensoxe"||c==="bienso");
+    const map=head.map(c=>CAR_HEAD.findIndex((n,i)=>i!==0&&i!==2&&i<12&&i!==3&&key(n)===c));
+    if(!map.some(i=>i>=0)){say("Không thấy cột nào để điền (Số khung, Đội xe, Tổ xe...).");return}
+    const cars={};S.cars.forEach(t=>t.rows.forEach(r=>cars[key(r[2])]=r));
+    let ok=0;const bad=[];
+    for(const l of lines.slice(h+1)){const plate=key(l[pc]);if(!plate)continue;const r=cars[plate];
+      if(!r){bad.push(l[pc]);continue}
+      map.forEach((c,j)=>{if(c>=0&&l[j]?.trim())r[c]=l[j].trim()});ok++}
+    save();render();say(`Đã điền ${ok} xe.`+(bad.length?` ${bad.length} biển số không có trong báo cáo: ${bad.slice(0,10).join(", ")}`:""))};
+  const apply=()=>{let n=0;const q=key(carF.q);
+    $("#view").querySelectorAll("tr[data-i]").forEach(tr=>{const r=s.rows[tr.dataset.i];
+      const ok=(!q||key(r[col("Biển số xe")]).includes(q)||key(r[driver]).includes(q))&&filters.every(c=>!carF[c]||String(r[c])===carF[c]);
+      tr.hidden=!ok;if(ok)tr.cells[0].textContent=++n});
+    $("#cnt").textContent=`Đang hiện ${n}/${s.rows.length} xe`};
+  apply();
+  $("#addcar").onclick=()=>{const plate=(prompt("Biển số xe cần thêm:")||"").trim().toUpperCase();if(!plate)return;
+    if(S.cars.some(t=>t.rows.some(r=>key(r[2])===key(plate)))){say("Xe "+plate+" đã có trong danh sách.");return}
+    s.rows.unshift(newCar(plate,"",""));carF={q:plate};save();render()};
+  $("#view").querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{const r=s.rows[b.dataset.del];if(confirm("Xoá xe "+r[2]+" khỏi báo cáo?")){s.rows.splice(b.dataset.del,1);save();render()}});
+  $("#q").oninput=e=>{carF.q=e.target.value;apply()};
+  $("#clr").onclick=()=>{carF={q:""};render()};
+  $("#view").querySelectorAll("[data-fc]").forEach(e=>e.onchange=()=>{carF[e.dataset.fc]=e.value;render()});
+  $("#view").querySelectorAll("[data-card]").forEach(e=>e.onclick=()=>{carF[st]=carF[st]===e.dataset.card?"":e.dataset.card;render()});
+  $("#view").querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{carSheet=+b.dataset.s;carF={q:""};render()});
+  $("#view").querySelectorAll("[data-r]").forEach(i=>i.onchange=()=>{s.rows[i.dataset.r][i.dataset.c]=i.value;save();if(i.tagName==="SELECT"){const y=$(".cars").scrollTop;render();$(".cars").scrollTop=y}});
+  $("#x").onclick=()=>download(`bao-cao-xe-${new Date().toLocaleDateString("sv")}.xlsx`,S.cars.map(t=>({name:t.name,rows:[t.head,...t.rows.map((r,i)=>[i+1,...r.slice(1)])]})));
+}
+$("#k").onchange=e=>{S.k=+e.target.value||0.85;save();render()};
+$("#low").onchange=e=>{S.low=+e.target.value;save();render()};
+$("#reset").onclick=()=>{if(confirm("Xoá danh sách, số liệu các ngày, số điện thoại và báo cáo xe đã lưu?")){localStorage.removeItem(KEY);location.reload()}};
+render();
+</script>
+</body>
+</html>

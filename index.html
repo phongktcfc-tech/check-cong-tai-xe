@@ -105,7 +105,7 @@ details{margin-top:16px;color:#4d6b71}
  <label class="drop" data-k="roster"><b>1. Danh sách tài xế của anh</b><span id="s-roster"></span><input type="file" accept=".xlsx"></label>
  <label class="drop" data-k="data"><b>2. File công xuất hằng ngày</b><span id="s-data"></span><input type="file" accept=".xlsx" multiple></label>
 </div>
-<div class="bar"><button id="inst" class="main" hidden>📲 Cài ứng dụng</button><button id="bk">💾 Sao lưu</button><button id="rs">♻ Khôi phục</button><input type="file" id="rsf" accept=".json" hidden><span id="bkinfo"></span></div>
+<div class="bar"><button id="inst" class="main" hidden>📲 Cài ứng dụng</button><button id="bk">💾 Sao lưu</button><button id="rs">♻ Khôi phục</button><input type="file" id="rsf" accept=".xlsx,.json" hidden><span id="bkinfo"></span></div>
 <div id="msg"></div>
 <div class="layout"><nav id="tabs"></nav><div id="content"><div id="view"></div></div></div>
 <details><summary><b>Cách app đang chấm (anh kiểm tra và sửa)</b></summary>
@@ -350,7 +350,7 @@ function zip(files){
   const size=dir.reduce((a,b)=>a+b.length,0);
   return new Blob([...parts,...dir,head(22,[[4,0x06054b50],[2,0],[2,0],[2,files.length],[2,files.length],[4,size],[4,off],[2,0]])]);
 }
-function download(name,sheets){
+function xlsxBlob(sheets){
   const x=v=>esc(String(v).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,""));
   const sheet=rows=>`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rows.map(r=>`<row>${r.map(v=>typeof v==="number"?`<c><v>${v}</v></c>`:`<c t="inlineStr"><is><t>${x(v??"")}</t></is></c>`).join("")}</row>`).join("")}</sheetData></worksheet>`;
   const R="http://schemas.openxmlformats.org/officeDocument/2006/relationships",T="application/vnd.openxmlformats-officedocument.spreadsheetml.";
@@ -360,8 +360,10 @@ function download(name,sheets){
     ["xl/workbook.xml",`<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${R}"><sheets>${sheets.map((s,i)=>`<sheet name="${x(s.name.slice(0,31))}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join("")}</sheets></workbook>`],
     ["xl/_rels/workbook.xml.rels",`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_,i)=>`<Relationship Id="rId${i+1}" Type="${R}/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join("")}</Relationships>`],
     ...sheets.map((s,i)=>[`xl/worksheets/sheet${i+1}.xml`,sheet(s.rows)])];
-  const a=document.createElement("a");a.href=URL.createObjectURL(zip(files));a.download=name;a.click();
+  return zip(files);
 }
+function saveBlob(name,blob){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click()}
+const download=(name,sheets)=>saveBlob(name,xlsxBlob(sheets));
 
 /* ---------- giao diện ---------- */
 let tab="today",filter="r";
@@ -571,19 +573,74 @@ function renderCars(){
 $("#k").onchange=e=>{S.k=+e.target.value||0.85;save();render()};
 $("#low").onchange=e=>{S.low=+e.target.value;save();render()};
 const bkInfo=()=>$("#bkinfo").textContent=S.backupAt?`Sao lưu gần nhất: ${dmy(S.backupAt)}`:"Chưa sao lưu lần nào";
-$("#bk").onclick=()=>{
+/* ---------- sao lưu bằng Excel ---------- */
+function backupSheets(){
+  const name=id=>S.roster[id]?.ten||"";
+  const sheets=[
+    {name:"Danh sách tài xế",rows:[["Mã SAP","Họ tên","Biển số","Model","RTO","Số điện thoại"],
+      ...Object.entries(S.roster).map(([id,x])=>[id,x.ten,x.bks||"",x.model||"",x.rto?"RTO":"",S.phones[id]||""])]},
+    {name:"Số liệu ngày",rows:[["Ngày","Mã SAP","Họ tên","Biển số","Model","Mô hình","Mã công","Tên công","Doanh số","Công chính","Nhận chuyến %","Đáp ứng %","Số cuốc","Online"],
+      ...Object.keys(S.days).sort().flatMap(d=>Object.entries(S.days[d]).map(([id,r])=>[d,id,name(id),...F.map(k=>r[k]??"")]))]},
+    ...(S.carsGen?S.cars.map(t=>({name:"Xe - "+t.name,rows:[t.head,...t.rows]})):[]),
+    {name:"Ví âm",rows:[["Ngày","Mã SAP","Họ tên","Số tiền âm"],...Object.entries(S.wallet?.items||{}).map(([id,v])=>[S.wallet.day,id,name(id),v])]},
+    {name:"Ngoài danh sách",rows:[["Mã SAP","Họ tên","Biển số","Ngày","Doanh số"],...Object.values(S.unknown||{}).map(o=>[o.id,o.ten,o.bks,o.d,o.ds])]},
+    {name:"Cài đặt",rows:[["Mục","Giá trị"],["Hệ số khoán",S.k],["Ngưỡng đỏ %",S.low],["Ngày sao lưu",S.backupAt]]}];
+  return sheets;
+}
+const anyDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?v:isoDate(v);
+async function readBackup(file){
+  const b=await readBook(file);
+  if(!b.names.includes("Danh sách tài xế")||!b.names.includes("Số liệu ngày"))throw new Error("Đây không phải file sao lưu của app.");
+  const rows=async n=>b.names.includes(n)?(await b.rows(n)).slice(1).map(r=>Array.from(r,v=>v??"")):[];
+  const text=v=>String(v??"").trim();
+  const o={roster:{},days:{},phones:{},unknown:{},cars:null,k:0.85,low:50};
+  for(const[id,ten,bks,model,rto,sdt]of await rows("Danh sách tài xế")){
+    if(!text(id))continue;
+    o.roster[text(id)]={ten:text(ten),bks:text(bks),model:text(model),...(text(rto)?{rto:1}:{})};
+    if(phoneOf(text(sdt)))o.phones[text(id)]=phoneOf(text(sdt));
+  }
+  const numeric=["ds","cong","ar","cr","cuoc"];
+  for(const r of await rows("Số liệu ngày")){
+    const d=anyDate(r[0]),id=text(r[1]);if(!d||!id)continue;
+    (o.days[d]??={})[id]=Object.fromEntries(F.map((k,i)=>[k,numeric.includes(k)?num(r[i+3]):text(r[i+3])]));
+  }
+  const cars=b.names.filter(n=>n.startsWith("Xe - "));
+  if(cars.length){o.carsGen=1;o.cars=[];
+    for(const n of cars){const[head,...rest]=await b.rows(n);
+      o.cars.push({name:n.slice(5),head:Array.from(head),rows:rest.map(r=>Array.from(head,(_,i)=>r[i]??""))})}}
+  for(const[d,id,,v]of await rows("Ví âm"))if(text(id)){o.wallet??={day:anyDate(d),items:{}};o.wallet.items[text(id)]=num(v)}
+  for(const[id,ten,bks,d,ds]of await rows("Ngoài danh sách"))if(text(id))o.unknown[text(id)]={id:text(id),ten:text(ten),bks:text(bks),d:anyDate(d),ds:num(ds)};
+  for(const[k,v]of await rows("Cài đặt")){
+    if(k==="Hệ số khoán")o.k=num(v)||0.85;
+    if(k==="Ngưỡng đỏ %")o.low=num(v);
+    if(k==="Ngày sao lưu"&&anyDate(v))o.backupAt=anyDate(v);
+  }
+  return o;
+}
+$("#bk").onclick=async()=>{
   if(!Object.keys(S.roster).length){say("Chưa có dữ liệu để sao lưu.");return}
-  S.backupAt=new Date().toLocaleDateString("sv");save();
-  const name=`sao-luu-check-cong-${S.backupAt}.json`,a=document.createElement("a");
-  a.href=URL.createObjectURL(new Blob([pack(S)],{type:"application/json"}));a.download=name;a.click();bkInfo();
-  say(`Đã tạo file ${name}, thường nằm trong thư mục Tải xuống (Downloads).
-Anh chép thêm một bản sang Google Drive cá nhân hoặc USB.`)};
+  const today=new Date().toLocaleDateString("sv"),name=`sao-luu-check-cong-${today}.xlsx`;
+  let handle=null;
+  if(window.showSaveFilePicker){
+    try{handle=await showSaveFilePicker({id:"saoluu",suggestedName:name,types:[{description:"Excel",accept:{"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":[".xlsx"]}}]})}
+    catch(e){if(e.name==="AbortError"){say("Đã huỷ, chưa sao lưu.");return}}
+  }
+  const before=S.backupAt;S.backupAt=today;
+  try{
+    const blob=xlsxBlob(backupSheets());
+    if(handle){const w=await handle.createWritable();await w.write(blob);await w.close()}else saveBlob(name,blob);
+  }catch(e){S.backupAt=before;say("⚠ Chưa sao lưu được: "+e.message);return}
+  save();bkInfo();
+  say(handle?`Đã lưu file ${handle.name} vào thư mục anh chọn.`:`Trình duyệt này không cho chọn thư mục. File ${name} nằm trong thư mục Tải xuống (Downloads).`)};
 $("#rs").onclick=()=>$("#rsf").click();
 $("#rsf").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
-  let o;try{o=JSON.parse(await f.text())}catch(x){}
-  if(!o||typeof o.roster!=="object"||typeof o.days!=="object"){say("⚠ Đây không phải file sao lưu của app.");return}
+  let o;
+  try{
+    if(/\.json$/i.test(f.name)){o=unpack(JSON.parse(await f.text()));if(typeof o.roster!=="object")throw new Error("Đây không phải file sao lưu của app.")}
+    else o=await readBackup(f);
+  }catch(x){say("⚠ "+(x instanceof SyntaxError?"Đây không phải file sao lưu của app.":x.message));return}
   if(!confirm(`Khôi phục từ ${f.name}? Toàn bộ dữ liệu đang có trên máy này sẽ bị thay thế.`))return;
-  S={roster:{},days:{},cars:null,phones:{},k:0.85,low:50,...unpack(o)};prune();save();render();bkInfo();
+  S={roster:{},days:{},cars:null,phones:{},k:0.85,low:50,...o};prune();save();render();bkInfo();
   say(`Đã khôi phục: ${Object.keys(S.roster).length} tài xế, ${Object.keys(S.days).length} ngày số liệu.`)};
 bkInfo();
 /* cài như ứng dụng: chỉ có khi mở bằng đường link */

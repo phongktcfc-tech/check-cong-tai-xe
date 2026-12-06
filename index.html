@@ -159,7 +159,6 @@ body.locked .form{grid-template-columns:1fr}
 <div class="drops">
  <label class="drop" data-k="roster"><b>1. Danh sách tài xế của anh</b><span id="s-roster"></span><input type="file" accept=".xlsx"></label>
  <label class="drop" data-k="data"><b>2. File công xuất hằng ngày</b><span id="s-data"></span><input type="file" accept=".xlsx" multiple></label>
- <label class="drop" data-k="phones"><b>3. File số điện thoại tài xế</b><span id="s-phones"></span><input type="file" accept=".xlsx"></label>
 </div>
 <div class="bar"><button id="bk">💾 Sao lưu</button><button id="rs">♻ Khôi phục</button><input type="file" id="rsf" accept=".xlsx,.json" hidden><span id="bkinfo"></span></div>
 </details>
@@ -184,6 +183,12 @@ const mapDays=(days,fn)=>Object.fromEntries(Object.entries(days||{}).map(([d,day
 const unpack=o=>({...o,days:mapDays(o.days,r=>Array.isArray(r)?Object.fromEntries(F.map((k,i)=>[k,r[i]])):r)});
 const pack=o=>JSON.stringify({...o,days:mapDays(o.days,r=>F.map(k=>r[k]))});
 try{Object.assign(S,unpack(JSON.parse(localStorage.getItem(KEY)||"{}")))}catch(e){}
+if(S.extra){/* bỏ những người từng được gộp từ file số điện thoại: danh sách tài xế giữ đúng bản anh nạp */
+  const pl=v=>String(v??"").replace(/[^0-9a-z]/gi,"").toLowerCase(),gone=new Set(Object.values(S.extra).map(x=>pl(x.bks)));
+  for(const id in S.extra){delete S.roster[id];delete S.phones[id]}
+  Object.values(S.roster).forEach(x=>gone.delete(pl(x.bks)));gone.delete("");
+  if(S.cars)S.cars.forEach(t=>t.rows=t.rows.filter(r=>!gone.has(pl(r[2]))));
+  delete S.extra}
 const save=()=>{try{localStorage.setItem(KEY,pack(S))}catch(e){say("Không lưu được vào trình duyệt: "+e.message)}changed()};
 const say=t=>$("#msg").textContent=t;
 const esc=v=>String(v??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -295,7 +300,6 @@ const load={
         if(sdt)S.phones[id]=sdt}}
   const rtoName=b.names.find(n=>norm(n)==="rto");
   if(rtoName)for(const x of await b.rows(rtoName)){const id=String(x?.[1]??"").trim();if(r[id])r[id].rto=1}
-  for(const id in S.extra||{})r[id]??=S.extra[id];
   const old=S.roster,had=Object.keys(old).length;
   const added=Object.keys(r).filter(id=>!old[id]),gone=Object.keys(old).filter(id=>!r[id]);
   const names=(ids,from)=>ids.slice(0,15).map(id=>from[id].ten).join(", ")+(ids.length>15?"...":"");
@@ -310,45 +314,6 @@ Mới thêm ${added.length}: ${names(added,r)}. Muốn có số liệu cũ của
   if(gone.length)m+=`
 Không còn trong danh sách ${gone.length}: ${names(gone,old)}.`;
   return m;
- },
- /* gộp thêm người từ file số điện thoại vào danh sách, điền số (tự thêm số 0 đầu) */
- async phones(files){
-  const b=await readBook(files[0]);
-  const byName={};for(const[id,x]of Object.entries(S.roster))(byName[key(x.ten)]??=[]).push(id);
-  let found=false,got=0,added=0;const noId=[],noPhone=[],owner={},dup=[];
-  for(const n of b.names){
-    const rows=Array.from(await b.rows(n),r=>Array.from(r||[],v=>v??""));
-    const h=rows.findIndex(r=>r.some(c=>["hovaten","hoten"].includes(key(c))));
-    if(h<0)continue;
-    const head=rows[h].map(key),at=(...names)=>head.findIndex(c=>names.includes(c));
-    const iName=at("hovaten","hoten"),iId=at("mnv","msnv","sapid","masap"),iPlate=at("biensoxe","bienso"),iModel=at("loaixe","dongxe","model");
-    let iPhone=head.findIndex(c=>c.includes("dienthoai")||c==="sdt");
-    if(iPhone<0&&!head[iName+1])iPhone=iName+1;
-    if(iPhone<0)continue;
-    found=true;const rto=/rto/i.test(n);
-    for(const r of rows.slice(h+1)){
-      const ten=String(r[iName]??"").trim();if(!ten||ten.startsWith("#"))continue;
-      let id=String(r[iId]??"").trim();
-      if(!/^\d{6,}$/.test(id)){const same=byName[key(ten)]||[];id=same.length===1?same[0]:""}
-      if(!id){noId.push(ten);continue}
-      if(!S.roster[id]){
-        const x={ten,bks:String(r[iPlate]??"").trim(),model:String(r[iModel]??"").trim(),extra:1,...(rto?{rto:1}:{})};
-        S.roster[id]=x;(S.extra??={})[id]=x;delete (S.unknown||{})[id];added++;
-      }
-      const sdt=phoneOf(String(r[iPhone]??""));
-      if(!sdt){noPhone.push(ten);continue}
-      if(owner[sdt]&&owner[sdt]!==id)dup.push(ten);
-      owner[sdt]=id;S.phones[id]=sdt;got++;
-    }
-  }
-  if(!found)throw new Error("Không thấy cột họ tên và số điện thoại trong file này.");
-  buildCars();
-  const list=a=>a.slice(0,10).join(", ")+(a.length>10?"...":"");
-  return `Đã điền ${got} số điện thoại. Thêm mới ${added} tài xế, danh sách hiện có ${Object.keys(S.roster).length} người.`
-    +(added?"\nAnh nạp lại các file công (ô 2) để có số liệu của người mới thêm.":"")
-    +(noPhone.length?`\n⚠ ${noPhone.length} người số chưa đúng hoặc để trống: ${list(noPhone)}.`:"")
-    +(noId.length?`\n⚠ ${noId.length} người thiếu mã nhân viên nên chưa thêm: ${list(noId)}.`:"")
-    +(dup.length?`\n⚠ Trùng số với người khác: ${list(dup)}.`:"");
  },
  async data(files){
   if(!Object.keys(S.roster).length)throw new Error("Hãy nạp danh sách tài xế (ô 1) trước.");
@@ -473,8 +438,6 @@ function render(){
   $("#s-roster").textContent=Object.keys(S.roster).length?`${Object.keys(S.roster).length} tài xế`:"Chọn hoặc kéo file danh sách tài xế";
   const dates=Object.keys(S.days).sort();
   $("#s-data").textContent=dates.length?`${dates.length} ngày, mới nhất ${dmy(dates.at(-1))}`:"Chọn hoặc kéo file công của công ty";
-  const phones=Object.keys(S.phones).length;
-  $("#s-phones").textContent=phones?`Đã có ${phones} số`:"Chọn hoặc kéo file số điện thoại";
   $("#k").value=S.k;$("#low").value=S.low;
   $("#tabs").innerHTML=Object.entries(TABS).map(([k,v])=>`<button data-t="${k}" class="${k===tab?"on":""}"><i>${v.split(" ")[0]}</i> ${v.slice(v.indexOf(" ")+1)}</button>`).join("");
   $("#daybar").innerHTML=dates.length&&["today","period","zalo"].includes(tab)?`<select id="day">${[...dates].reverse().map(d=>`<option value="${d}">Ngày ${dmy(d)}</option>`).join("")}</select>`:"";
@@ -808,8 +771,8 @@ const bkInfo=()=>$("#bkinfo").textContent=S.backupAt?`Sao lưu gần nhất: ${d
 function backupSheets(){
   const name=id=>S.roster[id]?.ten||"";
   const sheets=[
-    {name:"Danh sách tài xế",rows:[["Mã SAP","Họ tên","Biển số","Model","RTO","Số điện thoại","Thêm từ file SĐT"],
-      ...Object.entries(S.roster).map(([id,x])=>[id,x.ten,x.bks||"",x.model||"",x.rto?"RTO":"",S.phones[id]||"",x.extra?"x":""])]},
+    {name:"Danh sách tài xế",rows:[["Mã SAP","Họ tên","Biển số","Model","RTO","Số điện thoại"],
+      ...Object.entries(S.roster).map(([id,x])=>[id,x.ten,x.bks||"",x.model||"",x.rto?"RTO":"",S.phones[id]||""])]},
     {name:"Người ngoài theo ngày",rows:[["Ngày","Mã SAP","Họ tên","Biển số","Doanh số","Cuốc","Online","Công"],
       ...Object.entries(S.others||{}).flatMap(([d,day])=>Object.entries(day).map(([id,r])=>[d,id,r.ten,r.bks,r.ds,r.cuoc,r.online||"",r.cong]))]},
     {name:"Số liệu ngày",rows:[["Ngày","Mã SAP","Họ tên","Biển số","Model","Mô hình","Mã công","Tên công","Doanh số","Công chính","Nhận chuyến %","Đáp ứng %","Số cuốc","Online"],
@@ -828,10 +791,9 @@ async function readBackup(file){
   const rows=async n=>b.names.includes(n)?(await b.rows(n)).slice(1).map(r=>Array.from(r,v=>v??"")):[];
   const text=v=>String(v??"").trim();
   const o={roster:{},days:{},phones:{},unknown:{},cars:null,k:0.85,low:50};
-  for(const[id,ten,bks,model,rto,sdt,extra]of await rows("Danh sách tài xế")){
+  for(const[id,ten,bks,model,rto,sdt]of await rows("Danh sách tài xế")){
     if(!text(id))continue;
     o.roster[text(id)]={ten:text(ten),bks:text(bks),model:text(model),...(text(rto)?{rto:1}:{})};
-    if(text(extra))(o.extra??={})[text(id)]=Object.assign(o.roster[text(id)],{extra:1});
     if(phoneOf(text(sdt)))o.phones[text(id)]=phoneOf(text(sdt));
   }
   for(const[d,id,ten,bks,ds,cuoc,online,cong]of await rows("Người ngoài theo ngày"))

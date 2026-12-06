@@ -136,6 +136,8 @@ button:active,.contact a:active{transform:scale(.97)}
 .form label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:#5b7a80}
 .form input{font:inherit;color:#16323a;padding:8px 10px;border-radius:9px;border:1px solid var(--line);width:100%;min-width:0;background:#fff}
 .loans table{white-space:normal}.acts{display:inline-flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+#veh{margin:0 0 12px}#veh>summary,.car>summary{cursor:pointer;padding:10px 14px;background:#fff;border-radius:12px;border:1px solid var(--line)}
+#veh>.bar{margin-top:10px}#vlist{max-height:60vh;overflow:auto}.car{margin-bottom:6px}.car>summary span{margin-left:10px;color:#5b7a80}
 .temp{display:block;color:#2f5fb3;font-weight:700;padding:0 8px}
 @media(max-width:760px){.form{grid-template-columns:1fr}.form input{font-size:16px}}
 #acc{margin:0 0 10px}#acc>summary{cursor:pointer;font-weight:700;color:var(--dark);padding:10px 14px;background:#fff;border-radius:12px;border:1px solid var(--line);overflow-wrap:anywhere}
@@ -157,6 +159,7 @@ body.locked .form{grid-template-columns:1fr}
 <div class="drops">
  <label class="drop" data-k="roster"><b>1. Danh sách tài xế của anh</b><span id="s-roster"></span><input type="file" accept=".xlsx"></label>
  <label class="drop" data-k="data"><b>2. File công xuất hằng ngày</b><span id="s-data"></span><input type="file" accept=".xlsx" multiple></label>
+ <label class="drop" data-k="phones"><b>3. File số điện thoại tài xế</b><span id="s-phones"></span><input type="file" accept=".xlsx"></label>
 </div>
 <div class="bar"><button id="bk">💾 Sao lưu</button><button id="rs">♻ Khôi phục</button><input type="file" id="rsf" accept=".xlsx,.json" hidden><span id="bkinfo"></span></div>
 </details>
@@ -273,6 +276,7 @@ function prune(){
   if(S.loans)S.loans=S.loans.filter(l=>!l.back||l.back>=cut);
   const old=Object.keys(S.days).filter(d=>d<cut);old.forEach(d=>delete S.days[d]);
   for(const id in S.unknown||{})if(S.unknown[id].d<cut)delete S.unknown[id];
+  for(const d in S.others||{})if(d<cut)delete S.others[d];
   return old.length;
 }
 
@@ -291,6 +295,7 @@ const load={
         if(sdt)S.phones[id]=sdt}}
   const rtoName=b.names.find(n=>norm(n)==="rto");
   if(rtoName)for(const x of await b.rows(rtoName)){const id=String(x?.[1]??"").trim();if(r[id])r[id].rto=1}
+  for(const id in S.extra||{})r[id]??=S.extra[id];
   const old=S.roster,had=Object.keys(old).length;
   const added=Object.keys(r).filter(id=>!old[id]),gone=Object.keys(old).filter(id=>!r[id]);
   const names=(ids,from)=>ids.slice(0,15).map(id=>from[id].ten).join(", ")+(ids.length>15?"...":"");
@@ -305,6 +310,45 @@ Mới thêm ${added.length}: ${names(added,r)}. Muốn có số liệu cũ của
   if(gone.length)m+=`
 Không còn trong danh sách ${gone.length}: ${names(gone,old)}.`;
   return m;
+ },
+ /* gộp thêm người từ file số điện thoại vào danh sách, điền số (tự thêm số 0 đầu) */
+ async phones(files){
+  const b=await readBook(files[0]);
+  const byName={};for(const[id,x]of Object.entries(S.roster))(byName[key(x.ten)]??=[]).push(id);
+  let found=false,got=0,added=0;const noId=[],noPhone=[],owner={},dup=[];
+  for(const n of b.names){
+    const rows=Array.from(await b.rows(n),r=>Array.from(r||[],v=>v??""));
+    const h=rows.findIndex(r=>r.some(c=>["hovaten","hoten"].includes(key(c))));
+    if(h<0)continue;
+    const head=rows[h].map(key),at=(...names)=>head.findIndex(c=>names.includes(c));
+    const iName=at("hovaten","hoten"),iId=at("mnv","msnv","sapid","masap"),iPlate=at("biensoxe","bienso"),iModel=at("loaixe","dongxe","model");
+    let iPhone=head.findIndex(c=>c.includes("dienthoai")||c==="sdt");
+    if(iPhone<0&&!head[iName+1])iPhone=iName+1;
+    if(iPhone<0)continue;
+    found=true;const rto=/rto/i.test(n);
+    for(const r of rows.slice(h+1)){
+      const ten=String(r[iName]??"").trim();if(!ten||ten.startsWith("#"))continue;
+      let id=String(r[iId]??"").trim();
+      if(!/^\d{6,}$/.test(id)){const same=byName[key(ten)]||[];id=same.length===1?same[0]:""}
+      if(!id){noId.push(ten);continue}
+      if(!S.roster[id]){
+        const x={ten,bks:String(r[iPlate]??"").trim(),model:String(r[iModel]??"").trim(),extra:1,...(rto?{rto:1}:{})};
+        S.roster[id]=x;(S.extra??={})[id]=x;delete (S.unknown||{})[id];added++;
+      }
+      const sdt=phoneOf(String(r[iPhone]??""));
+      if(!sdt){noPhone.push(ten);continue}
+      if(owner[sdt]&&owner[sdt]!==id)dup.push(ten);
+      owner[sdt]=id;S.phones[id]=sdt;got++;
+    }
+  }
+  if(!found)throw new Error("Không thấy cột họ tên và số điện thoại trong file này.");
+  buildCars();
+  const list=a=>a.slice(0,10).join(", ")+(a.length>10?"...":"");
+  return `Đã điền ${got} số điện thoại. Thêm mới ${added} tài xế, danh sách hiện có ${Object.keys(S.roster).length} người.`
+    +(added?"\nAnh nạp lại các file công (ô 2) để có số liệu của người mới thêm.":"")
+    +(noPhone.length?`\n⚠ ${noPhone.length} người số chưa đúng hoặc để trống: ${list(noPhone)}.`:"")
+    +(noId.length?`\n⚠ ${noId.length} người thiếu mã nhân viên nên chưa thêm: ${list(noId)}.`:"")
+    +(dup.length?`\n⚠ Trùng số với người khác: ${list(dup)}.`:"");
  },
  async data(files){
   if(!Object.keys(S.roster).length)throw new Error("Hãy nạp danh sách tài xế (ô 1) trước.");
@@ -321,7 +365,7 @@ Không còn trong danh sách ${gone.length}: ${names(gone,old)}.`;
         const id=String(t.get(x,"Mã SAP")).trim();
         const d=isoDate(t.get(x,"Ngày phân công"))||isoDate(t.get(x,"Bắt đầu ca"));
         if(!id||!d)continue;
-        if(!S.roster[id]){skipped++;others.push({id,d,ten:t.get(x,"Họ & tên"),bks:t.get(x,"Biển số"),ds:num(t.get(x,"Doanh số"))});continue}
+        if(!S.roster[id]){skipped++;others.push({id,d,ten:t.get(x,"Họ & tên"),bks:t.get(x,"Biển số"),ds:num(t.get(x,"Doanh số")),cuoc:num(t.get(x,"Số cuốc xe hoàn thành")),online:t.get(x,"Thời gian online"),cong:num(t.get(x,"Công chính"))});continue}
         (S.days[d]??={})[id]={bks:t.get(x,"Biển số"),model:t.get(x,"Model"),mh:t.get(x,"Mô hình vận doanh"),
           ma:t.get(x,"Hệ thống chấm công"),ten:t.get(x,"Tên chấm công"),ds:num(t.get(x,"Doanh số")),cong:num(t.get(x,"Công chính")),
           ar:num(t.get(x,"Tỉ lệ nhận chuyến")),cr:num(t.get(x,"Tỷ lệ đáp ứng")),cuoc:num(t.get(x,"Số cuốc xe hoàn thành")),online:t.get(x,"Thời gian online")};
@@ -334,7 +378,7 @@ Không còn trong danh sách ${gone.length}: ${names(gone,old)}.`;
   Object.values(S.days).forEach(day=>Object.values(day).forEach(x=>mine.add(key(x.bks))));
   mine.delete("");
   S.unknown??={};const found=new Set();
-  for(const o of others){if(!mine.has(key(o.bks)))continue;found.add(o.id);if(!S.unknown[o.id]||S.unknown[o.id].d<=o.d)S.unknown[o.id]=o}
+  for(const o of others){if(!mine.has(key(o.bks)))continue;found.add(o.id);((S.others??={})[o.d]??={})[o.id]={ten:o.ten,bks:o.bks,ds:o.ds,cuoc:o.cuoc,online:o.online,cong:o.cong};if(!S.unknown[o.id]||S.unknown[o.id].d<=o.d)S.unknown[o.id]={id:o.id,d:o.d,ten:o.ten,bks:o.bks,ds:o.ds}}
   const dropped=prune();
   return (dropped?`Đã tự xoá ${dropped} ngày cũ hơn 6 tháng.
 `:"")+`Đã nạp ${dates.size} ngày, ${kept} dòng của tài xế anh (bỏ qua ${skipped} dòng người khác).`+(found.size?`
@@ -429,6 +473,8 @@ function render(){
   $("#s-roster").textContent=Object.keys(S.roster).length?`${Object.keys(S.roster).length} tài xế`:"Chọn hoặc kéo file danh sách tài xế";
   const dates=Object.keys(S.days).sort();
   $("#s-data").textContent=dates.length?`${dates.length} ngày, mới nhất ${dmy(dates.at(-1))}`:"Chọn hoặc kéo file công của công ty";
+  const phones=Object.keys(S.phones).length;
+  $("#s-phones").textContent=phones?`Đã có ${phones} số`:"Chọn hoặc kéo file số điện thoại";
   $("#k").value=S.k;$("#low").value=S.low;
   $("#tabs").innerHTML=Object.entries(TABS).map(([k,v])=>`<button data-t="${k}" class="${k===tab?"on":""}"><i>${v.split(" ")[0]}</i> ${v.slice(v.indexOf(" ")+1)}</button>`).join("");
   $("#daybar").innerHTML=dates.length&&["today","period","zalo"].includes(tab)?`<select id="day">${[...dates].reverse().map(d=>`<option value="${d}">Ngày ${dmy(d)}</option>`).join("")}</select>`:"";
@@ -479,12 +525,48 @@ function periodFilter(rows){
     &&(!perF.show||(perF.show==="run"?r.ca>0:perF.show==="none"?!r.ca:r.miss>0)))
     .sort((a,b)=>(by==="ten"?a.ten.localeCompare(b.ten,"vi"):a[by]-b[by])*(dir==="asc"?1:-1));
 }
+/* doanh thu theo xe: biển số cố định, mỗi ngày ai chạy thì ghi người đó */
+let vehQ="",vehOpen=false;
+function vehicleRows(dates){
+  const cars={};
+  const car=plate=>cars[key(plate)]??={plate,total:0,days:new Set(),list:[]};
+  Object.values(S.roster).forEach(x=>{if(key(x.bks))car(x.bks)});
+  for(const d of dates){
+    const mine=S.days[d]||{};
+    const rows=[...Object.entries(mine).map(([id,r])=>({...r,ten:S.roster[id]?.ten||id,out:false})),
+      ...Object.entries(S.others?.[d]||{}).filter(([id])=>!mine[id]).map(([id,r])=>({...r,out:!S.roster[id]}))];
+    for(const r of rows){if(!key(r.bks))continue;const c=car(r.bks);c.total+=num(r.ds);if(r.ds>0)c.days.add(d);
+      c.list.push({d,ten:r.ten,ds:num(r.ds),cuoc:num(r.cuoc),online:r.online||"",cong:num(r.cong),out:r.out})}
+  }
+  return Object.values(cars).sort((a,b)=>b.total-a.total);
+}
+function vehicleView(p,dates){
+  const cars=vehicleRows(dates),box=$("#veh");
+  box.innerHTML=`<summary><b>🚗 Doanh thu theo xe (${cars.length} xe)</b></summary>
+  <div class="bar"><input type="search" id="vq" placeholder="🔍 Tìm biển số hoặc người chạy" size="28" value="${esc(vehQ)}"><button id="vx">Xuất Excel theo xe</button><b id="vcnt"></b></div><div id="vlist"></div>`;
+  box.open=vehOpen;box.ontoggle=()=>vehOpen=box.open;
+  let shown=cars;
+  const body=c=>tableHtml(["Ngày","Người chạy","Doanh số","Cuốc","Online","Công"],[...c.list].reverse().map(r=>`<tr><td>${dmy(r.d)}</td><td>${esc(r.ten)}${r.out?' <span class="tag y">ngoài DS</span>':""}</td><td class="n">${money(r.ds)}</td><td class="n">${r.cuoc}</td><td>${esc(r.online)}</td><td class="n">${r.cong}</td></tr>`));
+  const draw=()=>{
+    const q=key(vehQ);
+    shown=cars.filter(c=>!q||key(c.plate).includes(q)||c.list.some(r=>key(r.ten).includes(q)));
+    $("#vcnt").textContent=`${shown.length} xe · Tổng ${money(shown.reduce((a,c)=>a+c.total,0))}đ`;
+    $("#vlist").innerHTML=shown.map((c,i)=>`<details class="car" data-v="${i}"><summary><b>${esc(c.plate)}</b><span>${money(c.total)}đ · ${c.days.size} ngày có doanh số</span></summary></details>`).join("");
+    $("#vlist").querySelectorAll("[data-v]").forEach(e=>e.ontoggle=()=>{if(e.open&&e.children.length<2)e.insertAdjacentHTML("beforeend",shown[e.dataset.v].list.length?body(shown[e.dataset.v]):"<p>Chưa có số liệu trong kỳ.</p>")});
+  };
+  draw();
+  $("#vq").oninput=e=>{vehQ=e.target.value;draw()};
+  $("#vx").onclick=()=>download(`doanh-thu-xe-${p}.xlsx`,[{name:"Theo xe",rows:[["Biển số","Ngày","Người chạy","Doanh số","Cuốc","Online","Công","Ghi chú"],
+    ...shown.flatMap(c=>c.list.map(r=>[c.plate,dmy(r.d),r.ten,r.ds,r.cuoc,r.online,r.cong,r.out?"Ngoài danh sách":""]))]}]);
+}
 function renderPeriod(d){
   const p=periodOf(d),{dates,rows}=periodRows(p,d);
   const head=["MSNV","Họ tên","BKS","Tổng doanh số","Số ca KD","BQ doanh số","Công chính","Nghi thiếu công",...dates.map(x=>dmy(x).slice(0,5))];
   const sel=(k,list)=>`<select data-pf="${k}">${list.map(([v,t])=>`<option value="${v}"${perF[k]===v?" selected":""}>${t}</option>`).join("")}</select>`;
   $("#view").innerHTML=`<div class="bar"><b>Kỳ tháng ${p.slice(5)}/${p.slice(0,4)} (26 đến 25): có dữ liệu ${dates.length} ngày, từ ${dmy(dates[0])} đến ${dmy(dates.at(-1))}</b><button id="x" class="main">Xuất Excel</button></div>
+  <details id="veh"></details>
   <div class="bar"><input type="search" id="pq" placeholder="🔍 Tìm tên, mã, biển số" size="28" value="${esc(perF.q)}">${sel("group",PER_GROUP)}${sel("show",PER_SHOW)}${sel("sort",PER_SORT)}<button id="pclr">Bỏ lọc</button><b id="pcnt"></b></div><div class="period" id="plist"></div>`;
+  vehicleView(p,dates);
   let data=[];
   const draw=()=>{
     const list=periodFilter(rows);
@@ -726,8 +808,10 @@ const bkInfo=()=>$("#bkinfo").textContent=S.backupAt?`Sao lưu gần nhất: ${d
 function backupSheets(){
   const name=id=>S.roster[id]?.ten||"";
   const sheets=[
-    {name:"Danh sách tài xế",rows:[["Mã SAP","Họ tên","Biển số","Model","RTO","Số điện thoại"],
-      ...Object.entries(S.roster).map(([id,x])=>[id,x.ten,x.bks||"",x.model||"",x.rto?"RTO":"",S.phones[id]||""])]},
+    {name:"Danh sách tài xế",rows:[["Mã SAP","Họ tên","Biển số","Model","RTO","Số điện thoại","Thêm từ file SĐT"],
+      ...Object.entries(S.roster).map(([id,x])=>[id,x.ten,x.bks||"",x.model||"",x.rto?"RTO":"",S.phones[id]||"",x.extra?"x":""])]},
+    {name:"Người ngoài theo ngày",rows:[["Ngày","Mã SAP","Họ tên","Biển số","Doanh số","Cuốc","Online","Công"],
+      ...Object.entries(S.others||{}).flatMap(([d,day])=>Object.entries(day).map(([id,r])=>[d,id,r.ten,r.bks,r.ds,r.cuoc,r.online||"",r.cong]))]},
     {name:"Số liệu ngày",rows:[["Ngày","Mã SAP","Họ tên","Biển số","Model","Mô hình","Mã công","Tên công","Doanh số","Công chính","Nhận chuyến %","Đáp ứng %","Số cuốc","Online"],
       ...Object.keys(S.days).sort().flatMap(d=>Object.entries(S.days[d]).map(([id,r])=>[d,id,name(id),...F.map(k=>r[k]??"")]))]},
     ...(S.carsGen?S.cars.map(t=>({name:"Xe - "+t.name,rows:[t.head,...t.rows]})):[]),
@@ -744,11 +828,14 @@ async function readBackup(file){
   const rows=async n=>b.names.includes(n)?(await b.rows(n)).slice(1).map(r=>Array.from(r,v=>v??"")):[];
   const text=v=>String(v??"").trim();
   const o={roster:{},days:{},phones:{},unknown:{},cars:null,k:0.85,low:50};
-  for(const[id,ten,bks,model,rto,sdt]of await rows("Danh sách tài xế")){
+  for(const[id,ten,bks,model,rto,sdt,extra]of await rows("Danh sách tài xế")){
     if(!text(id))continue;
     o.roster[text(id)]={ten:text(ten),bks:text(bks),model:text(model),...(text(rto)?{rto:1}:{})};
+    if(text(extra))(o.extra??={})[text(id)]=Object.assign(o.roster[text(id)],{extra:1});
     if(phoneOf(text(sdt)))o.phones[text(id)]=phoneOf(text(sdt));
   }
+  for(const[d,id,ten,bks,ds,cuoc,online,cong]of await rows("Người ngoài theo ngày"))
+    if(text(d))((o.others??={})[anyDate(d)||text(d)]??={})[text(id)]={ten:text(ten),bks:text(bks),ds:num(ds),cuoc:num(cuoc),online:text(online),cong:num(cong)};
   const numeric=["ds","cong","ar","cr","cuoc"];
   for(const r of await rows("Số liệu ngày")){
     const d=anyDate(r[0]),id=text(r[1]);if(!d||!id)continue;

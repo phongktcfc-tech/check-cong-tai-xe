@@ -53,7 +53,7 @@ table{border-collapse:collapse;width:100%;white-space:nowrap}
 th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
 th{position:sticky;top:0;background:#e3f2f1}
 td.n{text-align:right;font-variant-numeric:tabular-nums}
-.tag.b{background:#e6eefc;color:#2f5fb3}
+.tag.b{background:#e6eefc;color:#2f5fb3}.tag.n{background:#eef2f2;color:#4d6b71}
 td.msg{white-space:normal;min-width:320px}
 #paste{height:110px}
 .tag{padding:2px 9px;border-radius:20px;font-weight:700;font-size:12px}
@@ -92,7 +92,6 @@ details{margin-top:16px;color:#4d6b71}
  td:empty{display:none}
  td.msg{display:block;text-align:left}td.msg::before{display:none}
  td>.stack{flex:1;min-width:0}
- .period td:nth-child(n+9){display:none}
  .phone{width:160px}
  textarea#t{height:60vh}
 }
@@ -107,7 +106,7 @@ button:active,.contact a:active{transform:scale(.97)}
 .hint{display:none}
 @media(max-width:760px){
  main{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
- #tabs{position:fixed;top:auto;bottom:0;left:0;right:0;width:auto;display:grid;grid-template-columns:repeat(7,1fr);gap:0;padding:4px 4px calc(4px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);box-shadow:0 -4px 14px #0d5c631a;overflow:visible}
+ #tabs{position:fixed;top:auto;bottom:0;left:0;right:0;width:auto;display:grid;grid-template-columns:repeat(8,1fr);gap:0;padding:4px 4px calc(4px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);box-shadow:0 -4px 14px #0d5c631a;overflow:visible}
  #tabs button{width:auto;border:0;padding:6px 2px;font-size:10px;line-height:1.25;text-align:center;min-height:52px}
  #tabs button i{display:block;font-size:19px}
  #daybar:empty{display:none}#daybar select{width:100%}
@@ -125,8 +124,8 @@ button:active,.contact a:active{transform:scale(.97)}
 .today .contact{display:flex;margin:4px 0 0}
 @media(max-width:760px){
  header div{display:none}
- .cards{grid-template-columns:repeat(4,1fr);gap:6px}.card{padding:6px 7px;border-left-width:4px;font-size:11px;line-height:1.25}.card b{font-size:17px}
- .cards .card:first-child:nth-last-child(8){grid-column:1/-1}
+ .cards{grid-template-columns:repeat(3,1fr);gap:6px}.card{padding:6px 7px;border-left-width:4px;font-size:11px;line-height:1.25}.card b{font-size:17px}
+ .cards .card:first-child:nth-last-child(10){grid-column:1/-1}
  .today th,.today td{font-size:14px;padding:3px 12px}
  .today tr.fold:not(.open) td:nth-child(1),.today tr.fold:not(.open) td:nth-child(2){display:inline-flex;width:auto;vertical-align:middle}
  .today tr.fold:not(.open) td:nth-child(1)::before,.today tr.fold:not(.open) td:nth-child(2)::before{display:none}
@@ -136,8 +135,6 @@ button:active,.contact a:active{transform:scale(.97)}
 .form label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:#5b7a80}
 .form input{font:inherit;color:#16323a;padding:8px 10px;border-radius:9px;border:1px solid var(--line);width:100%;min-width:0;background:#fff}
 .loans table{white-space:normal}.acts{display:inline-flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
-#veh{margin:0 0 12px}#veh>summary,.car>summary{cursor:pointer;padding:10px 14px;background:#fff;border-radius:12px;border:1px solid var(--line)}
-#veh>.bar{margin-top:10px}#vlist{max-height:60vh;overflow:auto}.car{margin-bottom:6px}.car>summary span{margin-left:10px;color:#5b7a80}
 .todo{display:grid;gap:8px;margin:0 0 10px}.todo-i{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 14px;border-radius:12px;border:1px solid var(--line);border-left:6px solid #9bb;background:#fff;font:inherit;color:#16323a;cursor:pointer}
 .todo-i b{font-size:20px;min-width:44px;text-align:right}.todo-i.r{border-left-color:#e05252}.todo-i.y{border-left-color:#f0b429}.todo-i.g{border-left-color:#2ea86b}
 #fb a[data-pl]{color:inherit}
@@ -154,6 +151,25 @@ body.locked main>*:not(#acc):not(#msg){display:none!important}
 body.locked main{max-width:420px;margin:0 auto;padding-top:32px}
 body.locked #acc>summary{display:none}
 body.locked .form{grid-template-columns:1fr}
+/* bảng kỳ: giữ dạng bảng cả trên điện thoại */
+.box.grid{overflow:auto;max-height:70vh;background:#fff;box-shadow:0 2px 8px #0d5c6312}
+.grid table{display:table;width:max-content;min-width:100%;white-space:nowrap;border-collapse:separate;border-spacing:0}
+.grid tbody{display:table-row-group}
+.grid tr,.grid tr:first-child{display:table-row;margin:0;padding:0;box-shadow:none;content-visibility:visible}
+.grid th,.grid td,.grid td.n,.grid td:empty{display:table-cell;width:auto;padding:6px 8px;font-size:13px;vertical-align:middle;border-bottom:1px solid var(--line)!important}
+.grid td{background:#fff!important;text-align:left}
+.grid td.n{text-align:right}
+.grid td::before{display:none}
+.grid th{white-space:normal;min-width:52px;max-width:90px;line-height:1.25;background:#e3f2f1;z-index:2}
+.grid td.name{white-space:normal;min-width:150px;max-width:190px}
+.grid td.name .tag{display:inline-block;margin-top:3px;font-size:11px;white-space:normal}
+.grid td.name .contact{display:flex;margin:4px 0 0}
+.grid td small{display:block;color:#5b7a80;font-size:11px;font-weight:400}
+.grid td.f{background:#fde7e8!important;color:#b3262b}
+.grid td.off{color:#8aa3a8}
+.grid td.day{cursor:pointer}
+#vwho{margin:0 0 10px;line-height:1.8}
+@media(max-width:760px){.grid td.name{min-width:118px;max-width:140px}.grid .contact a{padding:6px 9px}}
 </style>
 </head>
 <body class="locked">
@@ -175,9 +191,10 @@ body.locked .form{grid-template-columns:1fr}
 <div class="layout"><nav id="tabs"></nav><div id="content"><div class="bar" id="daybar"></div><div id="view"></div></div></div>
 <details><summary><b>Cách app đang chấm (anh kiểm tra và sửa)</b></summary>
 <p>Mức khoán: Mini 500.000; Premium 700.000 / 800.000; xe còn lại 680.000 / 760.000. Mốc cao là Thứ 6, 7, Chủ nhật. <b>RTO không áp khoán, chỉ theo dõi ví âm. Chưa tính ngày Lễ Tết và tài xế mới.</b></p>
-<p>Hệ số khoán <input type="number" id="k" step="0.05" min="0.5" max="1"> &nbsp; Đỏ khi doanh số dưới <input type="number" id="low" step="5" min="0" max="100"> % mức cần đạt</p>
-<p>🔴 Không có doanh số hoặc dưới ngưỡng đỏ. 🟡 Chưa đạt mức cần, hoặc nhận chuyến dưới 90%, hoặc tỷ lệ đáp ứng dưới 85%. 🟢 Còn lại.<br>
-"Nghi thiếu công": đạt đủ 3 điều kiện nhưng công chính = 0. Đây chỉ là dòng cần đối chiếu.</p>
+<p>Hệ số khoán <input type="number" id="k" step="0.05" min="0.5" max="1"></p>
+<p><b>Cảnh báo (tab Cần gọi, Doanh thu theo tài xế, Tin nhắn Zalo)</b> xét doanh số so với mức cần đạt trên các ngày đi làm, bỏ qua ngày nghỉ và đào tạo:<br>
+🔴 Từ 3 ngày liền không đạt: viết tờ trình. 🟡 2 ngày liền không đạt: gọi nhắc. 🔵 Trong 3 ngày có ngày không đạt xen giữa các ngày đạt: xem xét. "Hụt 1 ngày": mới không đạt một ngày, chưa cảnh báo.<br>
+"Nghi thiếu công": doanh số đạt, nhận chuyến từ 90%, đáp ứng từ 85% nhưng công chính = 0. Đây chỉ là dòng cần đối chiếu.</p>
 <button id="reset">Xoá toàn bộ dữ liệu đã lưu</button></details>
 </main>
 <script>
@@ -429,24 +446,25 @@ function quota(d,r){
   return hi?760000:680000;
 }
 function judge(d,id){
-  const r=S.days[d][id],need=quota(d,r)*S.k,why=[];
-  const off=/^nghỉ/i.test(r.ten)||/^(OFF|UN)/.test(r.ma);
-  const rto=!!S.roster[id].rto||/rto/i.test(r.mh);
-  let lv="g";
-  if(rto){lv="t";why.push("RTO không áp khoán")}
-  else if(off&&!r.ds){lv="o";why.push(r.ten||"Nghỉ")}
-  else if(!r.ds){lv="r";why.push("Không có doanh số")}
+  const row=S.days[d][id],absent=!row;
+  const r=row||{bks:S.roster[id].bks||"",model:"",mh:"",ma:"",ten:"",ds:0,cong:0,ar:100,cr:100,cuoc:0,online:""};
+  const need=quota(d,r)*S.k,off=!absent&&!r.ds&&isOff(r),rto=isRto(id),w=warnOf(id,d),why=[];
+  const short=!absent&&!off&&r.ds<need;
+  const lv=rto?"t":w?w.lv:off?"o":short?"1":"g";
+  if(rto)why.push("RTO chưa xét cảnh báo");
   else{
-    if(r.ds<need){lv=r.ds<need*S.low/100?"r":"y";why.push("Thiếu "+money(need-r.ds))}
-    if(r.ar<90){why.push("Nhận chuyến "+r.ar+"%");if(lv==="g")lv="y"}
-    if(r.cr<85){why.push("Đáp ứng "+r.cr+"%");if(lv==="g")lv="y"}
+    if(w)why.push(w.text);
+    if(absent)why.push("Không có trong file ngày này");
+    else if(off)why.push(r.ten||"Nghỉ");
+    else{
+      if(short)why.push(r.ds?"Thiếu "+money(need-r.ds):"Không có doanh số");
+      if(r.ds&&r.ar<90)why.push("Nhận chuyến "+r.ar+"%");
+      if(r.ds&&r.cr<85)why.push("Đáp ứng "+r.cr+"%");
+    }
   }
-  const miss=!rto&&!r.cong&&r.ds>=need&&r.ar>=90&&r.cr>=85;
+  const miss=!rto&&!absent&&!r.cong&&r.ds>=need&&r.ar>=90&&r.cr>=85;
   if(miss)why.push("Nghi thiếu công");
-  return {id,...S.roster[id],...r,rto,need:rto?0:need,lv,why:why.join("; "),miss};
-}
-function zeroStreak(d,id){
-  let n=0;for(const x of Object.keys(S.days).sort().reverse()){if(x>d)continue;const r=S.days[x][id];if(!r||r.ds)break;n++}return n;
+  return {id,...S.roster[id],...r,rto,off,absent,need:rto?0:need,lv,warn:w,streak:w?.fails.length||(lv==="1"?1:0),why:why.join("; "),miss};
 }
 const periodOf=d=>{let[y,m,day]=d.split("-").map(Number);if(day>=26){m++;if(m>12){m=1;y++}}return `${y}-${String(m).padStart(2,"0")}`};
 function periodRows(p,upTo){
@@ -493,15 +511,16 @@ const download=(name,sheets)=>saveBlob(name,xlsxBlob(sheets));
 
 /* ---------- giao diện ---------- */
 let tab="today",filter="r";
-const TABS={today:"📞 Cần gọi",period:"📊 Cộng dồn kỳ",zalo:"💬 Tin nhắn Zalo",cars:"🚗 Báo cáo xe",loan:"🔁 Giao xe tạm",wallet:"💳 Ví âm RTO",fleet:"🛠 Quản lý xe"};
-const LV={r:"Gọi ngay",y:"Cần nhắc",g:"Đạt",o:"Nghỉ",t:"RTO"};
+const TABS={today:"📞 Cần gọi",byCar:"🚕 Doanh thu theo xe",byDriver:"👤 Doanh thu theo tài xế",zalo:"💬 Tin nhắn Zalo",cars:"🚗 Báo cáo xe",loan:"🔁 Giao xe tạm",wallet:"💳 Ví âm RTO",fleet:"🛠 Quản lý xe"};
+const LV={r:"Viết tờ trình",y:"Gọi nhắc",b:"Cần xem xét",1:"Hụt 1 ngày",g:"Đạt",o:"Nghỉ",t:"RTO"};
+const LV_CLASS={t:"b",1:"n"};
 function render(){
   $("#s-roster").textContent=Object.keys(S.roster).length?`${Object.keys(S.roster).length} tài xế`:"Chọn hoặc kéo file danh sách tài xế";
   const dates=Object.keys(S.days).sort();
   $("#s-data").textContent=dates.length?`${dates.length} ngày, mới nhất ${dmy(dates.at(-1))}`:"Chọn hoặc kéo file công của công ty";
-  $("#k").value=S.k;$("#low").value=S.low;
+  $("#k").value=S.k;
   $("#tabs").innerHTML=Object.entries(TABS).map(([k,v])=>`<button data-t="${k}" class="${k===tab?"on":""}"><i>${v.split(" ")[0]}</i> ${v.slice(v.indexOf(" ")+1)}</button>`).join("");
-  $("#daybar").innerHTML=dates.length&&["today","period","zalo"].includes(tab)?`<select id="day">${[...dates].reverse().map(d=>`<option value="${d}">Ngày ${dmy(d)}</option>`).join("")}</select>`:"";
+  $("#daybar").innerHTML=dates.length&&["today","byCar","byDriver","zalo"].includes(tab)?`<select id="day">${[...dates].reverse().map(d=>`<option value="${d}">Ngày ${dmy(d)}</option>`).join("")}</select>`:"";
   $("#iosum").textContent="📁 Nạp file và sao lưu"+(dates.length?` · số liệu đến ${dmy(dates.at(-1))}`:"");
   $("#tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;render();scrollTo(0,0)});
   if(!dates.includes(S.sel))S.sel=dates.at(-1);
@@ -511,20 +530,21 @@ function render(){
   if(tab==="wallet")return renderWallet();
   if(tab==="loan")return renderLoans();
   if(!dates.length){$("#view").innerHTML="<p>Nạp file ở ô 1 rồi ô 2 để xem kết quả.</p>";return}
-  ({today:renderToday,period:renderPeriod,zalo:renderZalo})[tab](S.sel);
+  ({today:renderToday,byCar:renderVehicle,byDriver:renderDriver,zalo:renderZalo})[tab](S.sel);
 }
 const tableHtml=(head,rows)=>`<div class="box"><table><tr>${head.map(h=>`<th>${h}</th>`).join("")}</tr>${rows.join("")}</table></div>`;
 const contact=id=>{const p=S.phones[id];return p?`<span class="contact"><a href="tel:${p}">📞 Gọi</a><a href="https://zalo.me/${p}" target="_blank" rel="noopener" data-z="${id}">💬 Zalo</a></span>`:""};
-const todayList=d=>Object.keys(S.days[d]).filter(id=>S.roster[id]).map(id=>judge(d,id));
+/* người có trong file ngày đó, cộng người đang bị cảnh báo dù file ngày đó không có tên */
+const todayList=d=>Object.keys(S.roster).filter(id=>S.days[d][id]||warnOf(id,d)).map(id=>judge(d,id));
 function renderToday(d){
   const L=todayList(d),count=k=>L.filter(x=>x.lv===k).length,miss=L.filter(x=>x.miss).length;
-  const absent=Object.keys(S.roster).length-L.length;
-  const cards=[["","Tổng doanh số",money(L.reduce((a,x)=>a+x.ds,0))],["r","🔴 Gọi ngay",count("r")],["y","🟡 Cần nhắc",count("y")],["g","🟢 Đạt",count("g")],["","Nghỉ",count("o")],["y","Nghi thiếu công",miss],["","RTO (không khoán)",count("t")],["","Không có trong file",absent]];
-  const show=L.filter(x=>filter==="all"||(filter==="miss"?x.miss:x.lv===filter)).sort((a,b)=>a.ds-b.ds);
+  const absent=Object.keys(S.roster).length-L.filter(x=>!x.absent).length;
+  const cards=[["","Tổng doanh số",money(L.reduce((a,x)=>a+x.ds,0))],["r","🔴 Viết tờ trình",count("r")],["y","🟡 Gọi nhắc",count("y")],["","🔵 Cần xem xét",count("b")],["","Hụt 1 ngày",count("1")],["g","🟢 Đạt",count("g")],["","Nghỉ",count("o")],["y","Nghi thiếu công",miss],["","RTO (không khoán)",count("t")],["","Không có trong file",absent]];
+  const show=L.filter(x=>filter==="all"||(filter==="miss"?x.miss:x.lv===filter)).sort((a,b)=>(b.warn?.rank||0)-(a.warn?.rank||0)||b.streak-a.streak||a.ds-b.ds);
   $("#view").innerHTML=`<div class="cards">${cards.map(c=>`<div class="card ${c[0]}">${c[1]}<b>${c[2]}</b></div>`).join("")}</div>
-  <div class="bar" id="f">${[["r","Gọi ngay"],["y","Cần nhắc"],["g","Đạt"],["o","Nghỉ"],["miss","Nghi thiếu công"],["t","RTO"],["all","Tất cả"]].map(([k,v])=>`<button data-f="${k}" class="${k===filter?"on":""}">${v}</button>`).join("")}<button id="x" class="main">Xuất Excel danh sách này</button></div>`+
-  tableHtml(["Mức","Tài xế","Số điện thoại","Mã SAP","Biển số","Doanh số","Cần đạt","Cuốc","Online","Công","Ngày liền không DS","Lý do"],
-    show.map(x=>`<tr class="fold"><td><span class="tag ${x.lv==="t"?"b":x.lv}">${LV[x.lv]}</span></td><td>${esc(S.roster[x.id].ten)}${x.rto?" (RTO)":""}</td><td><input class="phone" data-p="${x.id}" value="${esc(S.phones[x.id]||"")}" placeholder="thêm số" inputmode="tel">${contact(x.id)}</td><td>${esc(x.id)}</td><td>${esc(x.bks)}</td><td class="n">${money(x.ds)}</td><td class="n">${x.rto?"":money(x.need)}</td><td class="n">${x.cuoc}</td><td>${esc(x.online)}</td><td class="n">${x.cong}</td><td class="n">${zeroStreak(d,x.id)||""}</td><td>${esc(x.why)}</td></tr>`)).replace('class="box"','class="box today"');
+  <div class="bar" id="f">${[["r","Viết tờ trình"],["y","Gọi nhắc"],["b","Cần xem xét"],["1","Hụt 1 ngày"],["g","Đạt"],["o","Nghỉ"],["miss","Nghi thiếu công"],["t","RTO"],["all","Tất cả"]].map(([k,v])=>`<button data-f="${k}" class="${k===filter?"on":""}">${v}</button>`).join("")}<button id="x" class="main">Xuất Excel danh sách này</button></div>`+
+  tableHtml(["Mức","Tài xế","Số điện thoại","Mã SAP","Biển số","Doanh số","Cần đạt","Cuốc","Online","Công","Ngày liền không đạt","Lý do"],
+    show.map(x=>`<tr class="fold"><td><span class="tag ${LV_CLASS[x.lv]||x.lv}">${LV[x.lv]}</span></td><td>${esc(S.roster[x.id].ten)}${x.rto?" (RTO)":""}</td><td><input class="phone" data-p="${x.id}" value="${esc(S.phones[x.id]||"")}" placeholder="thêm số" inputmode="tel">${contact(x.id)}</td><td>${esc(x.id)}</td><td>${esc(x.bks)}</td><td class="n">${money(x.ds)}</td><td class="n">${x.rto?"":money(x.need)}</td><td class="n">${x.cuoc}</td><td>${esc(x.online)}</td><td class="n">${x.cong}</td><td class="n">${x.streak||""}</td><td>${esc(x.why)}</td></tr>`)).replace('class="box"','class="box today"');
   $("#view").querySelector(".box").insertAdjacentHTML("beforebegin",'<p class="hint">Bấm vào thẻ để xem thêm chi tiết.</p>');
   $("#view").insertAdjacentHTML("beforeend",`<details><summary><b>Thêm số điện thoại hàng loạt</b> (đã có ${Object.keys(S.phones).length} số)</summary><p>Dán danh sách, mỗi dòng gồm mã SAP hoặc biển số hoặc họ tên, kèm số điện thoại. Chép 2 cột từ Excel là được.</p><textarea id="pp" style="height:120px"></textarea><div class="bar"><button id="ppb" class="main">Lưu số điện thoại</button></div></details>`);
   const un=Object.values(S.unknown||{}).filter(o=>!S.roster[o.id]).sort((a,b)=>b.d.localeCompare(a.d)||b.ds-a.ds);
@@ -539,96 +559,166 @@ function renderToday(d){
   $("#x").onclick=()=>download(`can-xu-ly-${d}.xlsx`,[{name:"Ngày "+d,rows:[["Mức","Họ tên","Số điện thoại","Mã SAP","Biển số","Doanh số","Cần đạt","Cuốc","Công","Lý do"],
     ...show.map(x=>[LV[x.lv]||"",S.roster[x.id].ten,S.phones[x.id]||"",x.id,x.bks,x.ds,x.rto?"":Math.round(x.need),x.cuoc,x.cong,x.why])]}]);
 }
-let perF={q:"",group:"",show:"",sort:"total-desc"};
+let perF={q:"",group:"",show:"",sort:"warn-desc"};
 const PER_GROUP=[["","Tất cả tài xế"],["quota","Tài xế áp khoán"],["rto","Tài xế RTO"]];
-const PER_SHOW=[["","Mọi tình trạng"],["run","Có doanh số trong kỳ"],["none","Chưa có doanh số trong kỳ"],["miss","Có ngày nghi thiếu công"]];
-const PER_SORT=[["total-desc","Doanh số: cao đến thấp"],["total-asc","Doanh số: thấp đến cao"],["avg-desc","BQ doanh số: cao đến thấp"],["avg-asc","BQ doanh số: thấp đến cao"],["cong-desc","Công chính: nhiều đến ít"],["cong-asc","Công chính: ít đến nhiều"],["ten-asc","Họ tên A đến Z"]];
+const PER_SHOW=[["","Mọi tình trạng"],["r","🔴 Viết tờ trình"],["y","🟡 Gọi nhắc"],["v","🔵 Cần xem xét"],["run","Có doanh số trong kỳ"],["none","Chưa có doanh số trong kỳ"],["miss","Có ngày nghi thiếu công"]];
+const PER_SORT=[["warn-desc","Cảnh báo lên đầu"],["total-desc","Doanh số: cao đến thấp"],["total-asc","Doanh số: thấp đến cao"],["avg-desc","BQ doanh số: cao đến thấp"],["avg-asc","BQ doanh số: thấp đến cao"],["cong-desc","Công chính: nhiều đến ít"],["cong-asc","Công chính: ít đến nhiều"],["ten-asc","Họ tên A đến Z"]];
+const isOff=r=>/^(nghỉ|đào tạo)/i.test(r.ten)||/^(OFF|UN|DT)/.test(r.ma);
+/* một ngày của tài xế: đạt, không đạt, nghỉ (bỏ qua), hoặc không có trong file */
+function dayState(d,id){
+  const r=S.days[d]?.[id];if(!r)return "";
+  if(r.ds>=quota(d,r)*S.k)return "ok";
+  return !r.ds&&isOff(r)?"off":"fail";
+}
+/* xét các ngày đi làm gần nhất tính đến ngày đang chọn */
+function warnOf(id,upTo){
+  if(isRto(id))return null;
+  const w=[],fails=[];let run=true;
+  for(const d of Object.keys(S.days).filter(d=>d<=upTo).sort().reverse()){
+    const s=dayState(d,id);if(s!=="ok"&&s!=="fail")continue;
+    if(w.length<3)w.push({d,s});
+    if(run&&s==="fail"){const r=S.days[d][id];fails.push({d,ds:r.ds,need:quota(d,r)*S.k})}else run=false;
+    if(!run&&w.length===3)break;
+  }
+  const streak=fails.length;
+  if(streak>=3)return {lv:"r",rank:3,fails,text:`Viết tờ trình · ${streak} ngày liền`};
+  if(streak===2)return {lv:"y",rank:2,fails,text:"Gọi nhắc · 2 ngày liền"};
+  const bad=w.filter(x=>x.s==="fail");
+  if(w.length===3&&(bad.length===1||(bad.length===2&&w[1].s==="ok")))
+    return {lv:"b",rank:1,fails:[],text:"Xem xét ngày "+bad.map(x=>dmy(x.d).slice(0,5)).reverse().join(", ")};
+  return null;
+}
+const WARN_KEY={r:"r",y:"y",v:"b"};
 function periodFilter(rows){
-  const q=key(perF.q),[by,dir]=perF.sort.split("-");
+  const q=key(perF.q),[by,dir]=perF.sort.split("-"),f=perF.show;
   return rows.filter(r=>(!q||[r.id,r.ten,r.bks].some(v=>key(v||"").includes(q)))
     &&(!perF.group||(perF.group==="rto")===isRto(r.id))
-    &&(!perF.show||(perF.show==="run"?r.ca>0:perF.show==="none"?!r.ca:r.miss>0)))
-    .sort((a,b)=>(by==="ten"?a.ten.localeCompare(b.ten,"vi"):a[by]-b[by])*(dir==="asc"?1:-1));
+    &&(!f||(WARN_KEY[f]?r.warn?.lv===WARN_KEY[f]:f==="run"?r.ca>0:f==="none"?!r.ca:r.miss>0)))
+    .sort((a,b)=>by==="warn"?(b.warn?.rank||0)-(a.warn?.rank||0)||a.avg-b.avg
+      :(by==="ten"?a.ten.localeCompare(b.ten,"vi"):a[by]-b[by])*(dir==="asc"?1:-1));
 }
-/* doanh thu theo xe: biển số cố định, mỗi ngày ai chạy thì ghi người đó */
-let vehQ="",vehOpen=false;
-function vehicleRows(dates){
-  const cars={};
-  const car=plate=>cars[key(plate)]??={plate,total:0,days:new Set(),list:[]};
-  Object.values(S.roster).forEach(x=>{if(key(x.bks))car(x.bks)});
-  for(const d of dates){
-    const mine=S.days[d]||{};
-    const rows=[...Object.entries(mine).filter(([id])=>S.roster[id]).map(([id,r])=>({...r,ten:S.roster[id]?.ten||id,out:false})),
-      ...Object.entries(S.others?.[d]||{}).filter(([id])=>!mine[id]).map(([id,r])=>({...r,out:!S.roster[id]}))];
-    for(const r of rows){if(!key(r.bks))continue;const c=car(r.bks);c.total+=num(r.ds);if(r.ds>0)c.days.add(d);
-      c.list.push({d,ten:r.ten,ds:num(r.ds),cuoc:num(r.cuoc),online:r.online||"",cong:num(r.cong),out:r.out})}
-  }
-  return Object.values(cars).sort((a,b)=>b.total-a.total);
+const periodBar=(p,dates)=>`<div class="bar"><b>Kỳ tháng ${p.slice(5)}/${p.slice(0,4)} (26 đến 25): có dữ liệu ${dates.length} ngày, từ ${dmy(dates[0])} đến ${dmy(dates.at(-1))}</b><button id="x" class="main">Xuất Excel</button></div>`;
+const selHtml=(attr,cur,list)=>`<select ${attr}>${list.map(([v,t])=>`<option value="${v}"${cur===v?" selected":""}>${t}</option>`).join("")}</select>`;
+/* bảng có các cột đầu đứng yên, phần ngày kéo ngang; màn hình hẹp chỉ giữ cột tên */
+function gridTable(el,head,rows,fixed,nameCol){
+  const old=el.querySelector(".grid"),pos=old&&[old.scrollLeft,old.scrollTop];
+  el.innerHTML=`<div class="box grid"><table><tr>${head.map(h=>`<th>${h}</th>`).join("")}</tr>${rows.join("")}</table></div>`;
+  const box=el.firstChild,ths=[...box.querySelectorAll("th")],w=ths.map(t=>t.offsetWidth);
+  let cols=[...Array(fixed).keys()];
+  if(w.slice(0,fixed).reduce((a,b)=>a+b,0)>box.clientWidth*.75)cols=[nameCol];
+  let left=0;const css=cols.map(i=>{const s=`#${el.id} tr>:nth-child(${i+1}){position:sticky;left:${left}px;z-index:1}#${el.id} th:nth-child(${i+1}){z-index:3}`;left+=w[i];return s}).join("")
+    +`#${el.id} tr>:nth-child(${cols.at(-1)+1}){border-right:2px solid #9fd0cf}`;
+  box.insertAdjacentHTML("beforebegin",`<style>${css}</style>`);
+  if(pos){box.scrollLeft=pos[0];box.scrollTop=pos[1]}else box.scrollLeft=box.scrollWidth;
 }
-function vehicleView(p,dates){
-  const cars=vehicleRows(dates),box=$("#veh");
-  box.innerHTML=`<summary><b>🚗 Doanh thu theo xe (${cars.length} xe)</b></summary>
-  <div class="bar"><input type="search" id="vq" placeholder="🔍 Tìm biển số hoặc người chạy" size="28" value="${esc(vehQ)}"><button id="vx">Xuất Excel theo xe</button><b id="vcnt"></b></div><div id="vlist"></div>`;
-  box.open=vehOpen;box.ontoggle=()=>vehOpen=box.open;
-  let shown=cars;
-  const body=c=>tableHtml(["Ngày","Người chạy","Doanh số","Cuốc","Online","Công"],[...c.list].reverse().map(r=>`<tr><td>${dmy(r.d)}</td><td>${esc(r.ten)}${r.out?' <span class="tag y">ngoài DS</span>':""}</td><td class="n">${money(r.ds)}</td><td class="n">${r.cuoc}</td><td>${esc(r.online)}</td><td class="n">${r.cong}</td></tr>`));
-  const draw=()=>{
-    const q=key(vehQ);
-    shown=cars.filter(c=>!q||key(c.plate).includes(q)||c.list.some(r=>key(r.ten).includes(q)));
-    $("#vcnt").textContent=`${shown.length} xe · Tổng ${money(shown.reduce((a,c)=>a+c.total,0))}đ`;
-    $("#vlist").innerHTML=shown.map((c,i)=>`<details class="car" data-v="${i}"><summary><b>${esc(c.plate)}</b><span>${money(c.total)}đ · ${c.days.size} ngày có doanh số</span></summary></details>`).join("");
-    $("#vlist").querySelectorAll("[data-v]").forEach(e=>e.ontoggle=()=>{if(e.open&&e.children.length<2)e.insertAdjacentHTML("beforeend",shown[e.dataset.v].list.length?body(shown[e.dataset.v]):"<p>Chưa có số liệu trong kỳ.</p>")});
-  };
-  draw();
-  $("#vq").oninput=e=>{vehQ=e.target.value;draw()};
-  $("#vx").onclick=()=>download(`doanh-thu-xe-${p}.xlsx`,[{name:"Theo xe",rows:[["Biển số","Ngày","Người chạy","Doanh số","Cuốc","Online","Công","Ghi chú"],
-    ...shown.flatMap(c=>c.list.map(r=>[c.plate,dmy(r.d),r.ten,r.ds,r.cuoc,r.online,r.cong,r.out?"Ngoài danh sách":""]))]}]);
-}
-function renderPeriod(d){
+function renderDriver(d){
   const p=periodOf(d),{dates,rows}=periodRows(p,d);
+  rows.forEach(r=>r.warn=warnOf(r.id,d));
   const head=["MSNV","Họ tên","BKS","Tổng doanh số","Số ca KD","BQ doanh số","Công chính","Nghi thiếu công",...dates.map(x=>dmy(x).slice(0,5))];
-  const sel=(k,list)=>`<select data-pf="${k}">${list.map(([v,t])=>`<option value="${v}"${perF[k]===v?" selected":""}>${t}</option>`).join("")}</select>`;
-  $("#view").innerHTML=`<div class="bar"><b>Kỳ tháng ${p.slice(5)}/${p.slice(0,4)} (26 đến 25): có dữ liệu ${dates.length} ngày, từ ${dmy(dates[0])} đến ${dmy(dates.at(-1))}</b><button id="x" class="main">Xuất Excel</button></div>
-  <details id="veh"></details>
-  <div class="bar"><input type="search" id="pq" placeholder="🔍 Tìm tên, mã, biển số" size="28" value="${esc(perF.q)}">${sel("group",PER_GROUP)}${sel("show",PER_SHOW)}${sel("sort",PER_SORT)}<button id="pclr">Bỏ lọc</button><b id="pcnt"></b></div><div class="period" id="plist"></div>`;
-  vehicleView(p,dates);
-  let data=[];
+  const cnt=k=>rows.filter(r=>r.warn?.lv===WARN_KEY[k]).length;
+  $("#view").innerHTML=periodBar(p,dates)+`<div class="cards">${[["r","r","🔴 Viết tờ trình"],["y","y","🟡 Gọi nhắc"],["v","","🔵 Cần xem xét"]].map(([k,c,t])=>`<div class="card click ${c}${perF.show===k?" on":""}" data-w="${k}">${t}<b>${cnt(k)}</b></div>`).join("")}</div>
+  <div class="bar"><input type="search" id="pq" placeholder="🔍 Tìm tên, mã, biển số" size="24" value="${esc(perF.q)}">${selHtml('data-pf="group"',perF.group,PER_GROUP)}${selHtml('data-pf="show"',perF.show,PER_SHOW)}${selHtml('data-pf="sort"',perF.sort,PER_SORT)}<button id="pclr">Bỏ lọc</button><b id="pcnt"></b></div>
+  <p class="hint2">Kéo ngang để xem các ngày. Ô đỏ: không đạt mức khoán. "Nghỉ" không tính vào chuỗi. Biển số nhỏ dưới số tiền: hôm đó chạy xe khác. RTO chưa xét cảnh báo.</p><div id="plist"></div>`;
+  let list=[];
+  const cell=(r,day)=>{
+    const x=S.days[day][r.id],s=dayState(day,r.id);if(!x)return "<td></td>";
+    if(s==="off")return '<td class="n off">Nghỉ</td>';
+    const other=x.bks&&key(x.bks)!==key(r.bks||"")?`<small>${esc(x.bks)}</small>`:"";
+    return `<td class="n${s==="fail"&&!isRto(r.id)?" f":""}">${money(x.ds)}${other}</td>`;
+  };
   const draw=()=>{
-    const list=periodFilter(rows);
-    data=list.map(r=>[r.id,r.ten,r.bks,r.total,r.ca,Math.round(r.avg),r.cong,r.miss,...r.v]);
+    list=periodFilter(rows);
     $("#pcnt").textContent=`Đang hiện ${list.length}/${rows.length} tài xế · Tổng ${money(list.reduce((a,r)=>a+r.total,0))}đ`;
-    $("#plist").innerHTML=tableHtml(head,data.map(r=>`<tr>${r.map((v,i)=>typeof v==="number"?`<td class="n">${i===3||i===5||i>7?money(v):v}</td>`:`<td>${esc(v)}</td>`).join("")}</tr>`));
+    gridTable($("#plist"),head,list.map(r=>`<tr><td>${esc(r.id)}</td><td class="name"><b>${esc(r.ten)}</b>${r.warn?`<span class="tag ${r.warn.lv}">${r.warn.text}</span>`:""}${r.warn&&r.warn.rank>1?contact(r.id):""}</td><td>${esc(r.bks||"")}</td><td class="n">${money(r.total)}</td><td class="n">${r.ca}</td><td class="n">${money(r.avg)}</td><td class="n">${r.cong}</td><td class="n">${r.miss}</td>${dates.map(x=>cell(r,x)).join("")}</tr>`),8,1);
   };
   draw();
   $("#pq").oninput=e=>{perF.q=e.target.value;draw()};
-  $("#view").querySelectorAll("[data-pf]").forEach(e=>e.onchange=()=>{perF[e.dataset.pf]=e.value;draw()});
-  $("#pclr").onclick=()=>{perF={q:"",group:"",show:"",sort:"total-desc"};render()};
-  $("#x").onclick=()=>download(`cong-don-ky-${p}.xlsx`,[{name:"TDT",rows:[head,...data]}]);
+  $("#view").querySelectorAll("[data-pf]").forEach(e=>e.onchange=()=>{perF[e.dataset.pf]=e.value;render()});
+  $("#view").querySelectorAll("[data-w]").forEach(e=>e.onclick=()=>{perF.show=perF.show===e.dataset.w?"":e.dataset.w;render()});
+  $("#pclr").onclick=()=>{perF={q:"",group:"",show:"",sort:"warn-desc"};render()};
+  $("#x").onclick=()=>download(`doanh-thu-tai-xe-${p}.xlsx`,[{name:"Theo tài xế",rows:[[...head.slice(0,8),"Cảnh báo","Số điện thoại",...head.slice(8)],
+    ...list.map(r=>[r.id,r.ten,r.bks||"",r.total,r.ca,Math.round(r.avg),r.cong,r.miss,r.warn?.text||"",S.phones[r.id]||"",...r.v])]}]);
+}
+/* doanh thu theo xe anh quản lý: mỗi ngày ai chạy thì cộng vào xe đó */
+const FIXED_DAYS=10;
+function vehicleRows(dates){
+  const cars={};
+  Object.values(S.roster).forEach(x=>{if(key(x.bks))cars[key(x.bks)]??={plate:x.bks,total:0,days:new Set(),by:{},who:{}}});
+  const rowsOf=d=>{const mine=S.days[d]||{};
+    return [...Object.entries(mine).filter(([id])=>S.roster[id]).map(([id,r])=>({...r,id,ten:S.roster[id].ten,out:false})),
+      ...Object.entries(S.others?.[d]||{}).filter(([id])=>!mine[id]).map(([id,r])=>({...r,id,out:!S.roster[id]}))]};
+  for(const d of dates)for(const r of rowsOf(d)){
+    const c=cars[key(r.bks||"")];if(!c)continue;
+    c.total+=num(r.ds);if(r.ds>0)c.days.add(d);
+    (c.by[d]??=[]).push({ten:r.ten,ds:num(r.ds),cuoc:num(r.cuoc),online:r.online||"",cong:num(r.cong),out:r.out});
+  }
+  /* tài xế cố định: đủ công trên xe này từ 10 ngày trở lên, tính trên toàn bộ số liệu đã nạp đến ngày đang chọn */
+  const last=dates.at(-1);
+  for(const d of Object.keys(S.days).filter(d=>d<=last))for(const r of rowsOf(d)){
+    const c=cars[key(r.bks||"")];if(!c||!(r.cong>0))continue;
+    (c.who[r.id]??={ten:r.ten,n:0,out:r.out}).n++;
+  }
+  return Object.values(cars).map(c=>{
+    const who=Object.values(c.who).sort((a,b)=>b.n-a.n);
+    return {...c,ran:c.days.size,avg:c.days.size?c.total/c.days.size:0,fixed:who.filter(x=>x.n>=FIXED_DAYS),most:who[0]};
+  });
+}
+let vcF={q:"",show:"",sort:"total-desc"};
+const VC_SHOW=[["","Tất cả xe"],["fixed","Đã có tài xế cố định"],["nofixed","Chưa có tài xế cố định"],["idle","Chưa có doanh số trong kỳ"]];
+const VC_SORT=[["total-desc","Doanh thu: cao đến thấp"],["total-asc","Doanh thu: thấp đến cao"],["avg-desc","Bình quân: cao đến thấp"],["avg-asc","Bình quân: thấp đến cao"],["ran-asc","Số ngày chạy: ít đến nhiều"],["plate-asc","Biển số"]];
+const fixedText=c=>c.fixed.length?c.fixed.map(x=>`${x.ten} (${x.n} ngày)`).join(", "):"";
+function renderVehicle(d){
+  const p=periodOf(d),dates=periodRows(p,d).dates,cars=vehicleRows(dates);
+  const head=["BKS","Tài xế cố định","Tổng doanh thu","Số ngày chạy","Bình quân",...dates.map(x=>dmy(x).slice(0,5))];
+  $("#view").innerHTML=periodBar(p,dates)+`<div class="bar"><input type="search" id="vq" placeholder="🔍 Tìm biển số hoặc người chạy" size="28" value="${esc(vcF.q)}">${selHtml('data-vf="show"',vcF.show,VC_SHOW)}${selHtml('data-vf="sort"',vcF.sort,VC_SORT)}<button id="vclr">Bỏ lọc</button><b id="vcnt"></b></div>
+  <p class="hint2">Bấm vào ô ngày để xem ai chạy. Tài xế cố định: đủ công trên xe đó từ ${FIXED_DAYS} ngày trở lên.</p><div id="vwho" class="panel" hidden></div><div id="vlist"></div>`;
+  let list=[];
+  const draw=()=>{
+    const q=key(vcF.q),[by,dir]=vcF.sort.split("-"),f=vcF.show;
+    list=cars.filter(c=>(!q||key(c.plate).includes(q)||Object.values(c.by).some(a=>a.some(r=>key(r.ten).includes(q))))
+      &&(!f||(f==="fixed"?c.fixed.length:f==="nofixed"?!c.fixed.length:!c.total)))
+      .sort((a,b)=>(by==="plate"?a.plate.localeCompare(b.plate):a[by]-b[by])*(dir==="asc"?1:-1));
+    $("#vcnt").textContent=`Đang hiện ${list.length}/${cars.length} xe · Tổng ${money(list.reduce((a,c)=>a+c.total,0))}đ`;
+    gridTable($("#vlist"),head,list.map((c,i)=>`<tr><td><b>${esc(c.plate)}</b></td><td class="name">${c.fixed.length?c.fixed.map(x=>`<b>${esc(x.ten)}</b><small>${x.n} ngày đủ công${x.out?" · ngoài DS":""}</small>`).join(""):`<small>Chưa có${c.most?`<br>nhiều nhất: ${esc(c.most.ten)} ${c.most.n}/${FIXED_DAYS}`:""}</small>`}</td><td class="n">${money(c.total)}</td><td class="n">${c.ran}</td><td class="n">${money(c.avg)}</td>${dates.map(x=>c.by[x]?`<td class="n day" data-c="${i}" data-d="${x}">${money(c.by[x].reduce((a,r)=>a+r.ds,0))}${c.by[x].length>1?`<small>${c.by[x].length} người</small>`:""}</td>`:"<td></td>").join("")}</tr>`),5,0);
+  };
+  draw();
+  $("#vlist").onclick=e=>{
+    const t=e.target.closest("[data-c]");if(!t)return;
+    const c=list[t.dataset.c],day=t.dataset.d,box=$("#vwho");
+    box.hidden=false;
+    box.innerHTML=`<b>Xe ${esc(c.plate)}, ngày ${dmy(day)}</b><br>`+c.by[day].map(r=>`${esc(r.ten)}${r.out?' <span class="tag y">ngoài DS</span>':""}: <b>${money(r.ds)}đ</b> · ${r.cuoc} cuốc · online ${esc(r.online)} · công ${r.cong}`).join("<br>");
+    box.scrollIntoView({block:"nearest"});
+  };
+  $("#vq").oninput=e=>{vcF.q=e.target.value;draw()};
+  $("#view").querySelectorAll("[data-vf]").forEach(e=>e.onchange=()=>{vcF[e.dataset.vf]=e.value;draw()});
+  $("#vclr").onclick=()=>{vcF={q:"",show:"",sort:"total-desc"};render()};
+  $("#x").onclick=()=>download(`doanh-thu-xe-${p}.xlsx`,[
+    {name:"Theo xe",rows:[head,...list.map(c=>[c.plate,fixedText(c),c.total,c.ran,Math.round(c.avg),...dates.map(x=>c.by[x]?c.by[x].reduce((a,r)=>a+r.ds,0):"")])]},
+    {name:"Chi tiết người chạy",rows:[["Biển số","Ngày","Người chạy","Doanh số","Cuốc","Online","Công","Ghi chú"],
+      ...list.flatMap(c=>dates.flatMap(x=>(c.by[x]||[]).map(r=>[c.plate,dmy(x),r.ten,r.ds,r.cuoc,r.online,r.cong,r.out?"Ngoài danh sách":""])))]}]);
 }
 function driverMsg(d,x){
-  const day=dmy(d),ten=S.roster[x.id].ten,xe=x.bks?` (xe ${x.bks})`:"";
+  const ten=S.roster[x.id].ten,xe=x.bks?` (xe ${x.bks})`:"",w=x.warn;
   const lines=[`Chào anh/chị ${ten}${xe}.`];
-  if(!x.ds)lines.push(`Ngày ${day} em chưa thấy xe anh/chị có doanh số. Anh/chị gặp khó khăn gì báo em biết nhé.`);
-  else{
-    lines.push(x.ds<x.need?`Ngày ${day} doanh số của anh/chị là ${money(x.ds)}đ, còn thiếu ${money(x.need-x.ds)}đ so với mức cần đạt ${money(x.need)}đ.`:`Ngày ${day} doanh số của anh/chị là ${money(x.ds)}đ.`);
-    if(x.ar<90)lines.push(`Tỉ lệ nhận chuyến ${x.ar}% (cần từ 90%).`);
-    if(x.cr<85)lines.push(`Tỉ lệ đáp ứng ${x.cr}% (cần từ 85%).`);
-    lines.push("Anh/chị cố gắng cải thiện nhé, cần hỗ trợ gì cứ báo em.");
-  }
+  if(w?.rank>1){
+    lines.push(`Tính đến ngày ${dmy(d)}, anh/chị đã ${w.fails.length} ngày đi làm liên tiếp chưa đạt doanh số:`);
+    w.fails.slice(0,5).reverse().forEach(f=>lines.push(`- ${dmy(f.d).slice(0,5)}: ${money(f.ds)}đ (cần ${money(f.need)}đ)`));
+    lines.push(w.lv==="r"?"Anh/chị vui lòng về viết tờ trình. Có khó khăn gì báo em biết nhé.":"Anh/chị cố gắng ở ngày tới, nếu ngày thứ 3 vẫn chưa đạt sẽ phải viết tờ trình. Cần hỗ trợ gì cứ báo em.");
+  }else lines.push(`Ngày ${dmy(d)} doanh số của anh/chị là ${money(x.ds)}đ.`);
   return lines.join("\n");
 }
 let zaloMode="one",zaloLv="r";
 const sent=new Set();
 function renderZalo(d){
   const L=todayList(d),name=x=>S.roster[x.id].ten+(x.bks?` (${x.bks})`:"");
-  const red=L.filter(x=>x.lv==="r").sort((a,b)=>a.ds-b.ds),top=[...L].sort((a,b)=>b.ds-a.ds).slice(0,10),run=L.filter(x=>x.ds>0);
+  const P=L.filter(x=>!x.absent),call=L.filter(x=>x.warn?.rank>1).sort((a,b)=>b.streak-a.streak||a.ds-b.ds),top=[...P].sort((a,b)=>b.ds-a.ds).slice(0,10),run=P.filter(x=>x.ds>0);
   const texts={
-    group:`📊 DOANH SỐ NGÀY ${dmy(d)}\nXe có doanh số: ${run.length}/${L.length}\nTổng: ${money(run.reduce((a,x)=>a+x.ds,0))}đ\nĐạt chỉ tiêu: ${L.filter(x=>x.lv==="g").length} anh chị\n\n🏆 TOP 10\n${top.map((x,i)=>`${i+1}. ${name(x)}: ${money(x.ds)}đ`).join("\n")}\n\nCảm ơn anh chị em, cùng cố gắng nhé!`,
-    call:`DANH SÁCH CẦN GỌI - ${dmy(d)} (${red.length} tài xế)\n${red.map((x,i)=>`${i+1}. ${name(x)} - ${S.phones[x.id]||"chưa có SĐT"} - ${money(x.ds)}đ - ${x.why}`).join("\n")}`};
+    group:`📊 DOANH SỐ NGÀY ${dmy(d)}\nXe có doanh số: ${run.length}/${P.length}\nTổng: ${money(run.reduce((a,x)=>a+x.ds,0))}đ\nĐạt chỉ tiêu: ${P.filter(x=>!x.rto&&x.ds>=x.need).length} anh chị\n\n🏆 TOP 10\n${top.map((x,i)=>`${i+1}. ${name(x)}: ${money(x.ds)}đ`).join("\n")}\n\nCảm ơn anh chị em, cùng cố gắng nhé!`,
+    call:`DANH SÁCH CẦN GỌI - ${dmy(d)} (${call.length} tài xế)\n${call.map((x,i)=>`${i+1}. ${name(x)} - ${S.phones[x.id]||"chưa có SĐT"} - ${LV[x.lv]}, ${x.streak} ngày liền - hôm nay ${money(x.ds)}đ`).join("\n")}`};
   const modes=[["one","Nhắn riêng từng tài xế"],["group","Đăng nhóm tài xế"],["call","Danh sách để gọi"]];
   const bar=`<div class="bar">${modes.map(([k,v])=>`<button data-m="${k}" class="${k===zaloMode?"on":""}">${v}</button>`).join("")}${zaloMode==="one"?"":'<button id="cp" class="main">📋 Sao chép</button>'}</div>`;
   if(zaloMode==="one"){
-    const list=L.filter(x=>x.lv===zaloLv).sort((a,b)=>a.ds-b.ds);
+    const list=L.filter(x=>x.lv===zaloLv).sort((a,b)=>b.streak-a.streak||a.ds-b.ds);
     $("#view").innerHTML=bar+`<div class="bar">${["r","y"].map(k=>`<button data-l="${k}" class="${k===zaloLv?"on":""}">${LV[k]} (${L.filter(x=>x.lv===k).length})</button>`).join("")}</div>`+
       tableHtml(["Tài xế","Số điện thoại","Tin nhắn",""],list.map(x=>`<tr><td>${esc(S.roster[x.id].ten)}<br><small>${esc(x.bks)}</small></td><td>${esc(S.phones[x.id]||"")}${contact(x.id)}</td><td class="msg" style="white-space:pre-line">${esc(driverMsg(d,x))}</td><td><button data-c="${x.id}" class="main">${sent.has(d+x.id)?"✔ Đã chép":"📋 Sao chép"}</button></td></tr>`));
     $("#view").querySelectorAll("[data-z]").forEach(a=>a.addEventListener("click",()=>{copy(driverMsg(d,judge(d,a.dataset.z)));say("Đã chép tin nhắn, sang Zalo anh chỉ cần dán.")}));
@@ -1199,7 +1289,7 @@ function renderLoans(){
   const cars={};ids.forEach(id=>{const plate=plateOf(id);if(plate)(cars[key(plate)]??={plate,owners:[]}).owners.push(S.roster[id].ten)});
   const carLabel=c=>`${c.plate} - ${c.owners.join(" / ")}`,drvLabel=id=>`${S.roster[id].ten} - ${id}`;
   /* gợi ý: tài xế nghỉ theo ngày công đang chọn */
-  const off=S.days[S.sel]?todayList(S.sel).filter(x=>x.lv==="o"&&plateOf(x.id)):[];
+  const off=S.days[S.sel]?todayList(S.sel).filter(x=>x.off&&plateOf(x.id)):[];
   const order={late:0,now:1,next:2,done:3};
   const list=S.loans.filter(l=>loanShow==="all"||loanState(l)!=="done").sort((a,b)=>order[loanState(a)]-order[loanState(b)]||b.from.localeCompare(a.from));
   $("#view").innerHTML=`<div class="form">
@@ -1300,7 +1390,6 @@ function renderCars(){
   $("#x").onclick=()=>download(`bao-cao-xe-${new Date().toLocaleDateString("sv")}.xlsx`,S.cars.map(t=>({name:t.name,rows:[t.head,...t.rows.map((r,i)=>[i+1,...r.slice(1)])]})));
 }
 $("#k").onchange=e=>{S.k=+e.target.value||0.85;save();render()};
-$("#low").onchange=e=>{S.low=+e.target.value;save();render()};
 const bkInfo=()=>$("#bkinfo").textContent=S.backupAt?`Sao lưu gần nhất: ${dmy(S.backupAt)}`:"Chưa sao lưu lần nào";
 /* ---------- sao lưu bằng Excel ---------- */
 function backupSheets(){

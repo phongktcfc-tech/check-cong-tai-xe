@@ -293,10 +293,62 @@ function prune(){
   return old.length;
 }
 
+/* ---------- danh sách tài xế dạng "MNV, Họ và tên, SĐT, Biển số" (sheet hữu cơ và sheet RTO) ---------- */
+async function surveyRoster(b){
+  const out=[];let found=false;
+  for(const n of b.names){
+    const rows=Array.from(await b.rows(n),r=>Array.from(r||[],v=>v??""));
+    const h=rows.slice(0,10).findIndex(r=>r.some(c=>["hovaten","hoten"].includes(key(c)))&&r.some(c=>["mnv","sapid"].includes(key(c))));
+    if(h<0)continue;
+    const head=rows[h].map(key),at=(...names)=>head.findIndex(c=>names.includes(c));
+    const iName=at("hovaten","hoten"),iId=at("mnv","sapid"),iPlate=at("biensoxe","bienso"),iModel=at("loaixe","dongxe"),iTeam=at("toxe","to"),iVin=at("sokhung");
+    if(iPlate<0)continue;
+    let iPhone=head.findIndex(c=>c.includes("dienthoai")||c==="sdt");
+    if(iPhone<0&&!head[iName+1])iPhone=iName+1;
+    found=true;const rto=/rto/i.test(n);
+    for(const r of rows.slice(h+1)){
+      const text=i=>i<0?"":String(r[i]??"").trim(),ten=text(iName);
+      if(!ten||ten.startsWith("#"))continue;
+      const clean=v=>v.startsWith("#")?"":v;
+      out.push({id:/^\d{6,}$/.test(text(iId))?text(iId):"TAM-"+key(ten),ten,bks:text(iPlate),model:text(iModel),rto,
+        phone:iPhone<0?"":phoneOf(text(iPhone)),team:clean(text(iTeam)),vin:text(iVin)});
+    }
+  }
+  return found?out:null;
+}
+function applyRoster(list,file){
+  const roster={};
+  for(const x of list){
+    roster[x.id]={ten:x.ten,bks:x.bks,model:x.model,...(x.rto?{rto:1}:{})};
+    if(x.phone)S.phones[x.id]=x.phone;
+  }
+  const old=S.roster,added=Object.keys(roster).filter(id=>!old[id]).length,gone=Object.keys(old).filter(id=>!roster[id]).length;
+  S.roster=roster;S.rosterFrom=file;S.unknown={};S.others={};
+  buildCars();
+  const info=new Map(list.map(x=>[key(x.bks),x]));
+  S.cars.forEach(t=>{t.rows=t.rows.filter(r=>info.has(key(r[2])));t.rows.forEach(r=>{const x=info.get(key(r[2]));r[1]||=x.vin;r[10]||=x.team})});
+  const noId=list.filter(x=>x.id.startsWith("TAM-")).map(x=>x.ten);
+  return `Đã nạp ${Object.keys(roster).length} tài xế (${list.filter(x=>x.rto).length} RTO), ${Object.keys(roster).filter(id=>S.phones[id]).length} người có số điện thoại.`
+    +(gone?`
+Bỏ ${gone} người không có trong danh sách mới, thêm ${added} người.
+Anh nạp lại các file công (ô 2) để có số liệu của người mới thêm.`:"")
+    +(noId.length?`
+⚠ Chưa có mã nhân viên: ${noId.join(", ")}. App sẽ tự nhận mã theo họ tên khi gặp trong file công.`:"");
+}
+/* người chưa có mã: gặp đúng họ tên và biển số trong file công thì lấy mã thật */
+function adoptId(id,ten,bks){
+  const tmp="TAM-"+key(ten),x=S.roster[tmp];
+  if(!x||key(x.bks)!==key(bks))return;
+  S.roster[id]=x;delete S.roster[tmp];
+  if(S.phones[tmp]){S.phones[id]=S.phones[tmp];delete S.phones[tmp]}
+}
+
 /* ---------- nạp file ---------- */
 const load={
  async roster(files){
   const b=await readBook(files[0]);
+  const list=await surveyRoster(b);
+  if(list)return applyRoster(list,files[0].name);
   const daily=b.names.filter(n=>/^\d+$/.test(n.trim()));
   const name=daily.length?daily[daily.length-1]:b.names[0];
   const t=table(await b.rows(name));
@@ -338,6 +390,7 @@ Không còn trong danh sách ${gone.length}: ${names(gone,old)}.`;
         const id=String(t.get(x,"Mã SAP")).trim();
         const d=isoDate(t.get(x,"Ngày phân công"))||isoDate(t.get(x,"Bắt đầu ca"));
         if(!id||!d)continue;
+        if(!S.roster[id])adoptId(id,t.get(x,"Họ & tên"),t.get(x,"Biển số"));
         if(!S.roster[id]){skipped++;others.push({id,d,ten:t.get(x,"Họ & tên"),bks:t.get(x,"Biển số"),ds:num(t.get(x,"Doanh số")),cuoc:num(t.get(x,"Số cuốc xe hoàn thành")),online:t.get(x,"Thời gian online"),cong:num(t.get(x,"Công chính"))});continue}
         (S.days[d]??={})[id]={bks:t.get(x,"Biển số"),model:t.get(x,"Model"),mh:t.get(x,"Mô hình vận doanh"),
           ma:t.get(x,"Hệ thống chấm công"),ten:t.get(x,"Tên chấm công"),ds:num(t.get(x,"Doanh số")),cong:num(t.get(x,"Công chính")),
@@ -348,7 +401,7 @@ Không còn trong danh sách ${gone.length}: ${names(gone,old)}.`;
     if(!found)throw new Error(f.name+": không đúng mẫu file công.");
   }
   S.sel=[...dates].sort().pop()||S.sel;
-  Object.values(S.days).forEach(day=>Object.values(day).forEach(x=>mine.add(key(x.bks))));
+  Object.values(S.days).forEach(day=>Object.entries(day).forEach(([id,x])=>{if(S.roster[id])mine.add(key(x.bks))}));
   mine.delete("");
   S.unknown??={};const found=new Set();
   for(const o of others){if(!mine.has(key(o.bks)))continue;found.add(o.id);((S.others??={})[o.d]??={})[o.id]={ten:o.ten,bks:o.bks,ds:o.ds,cuoc:o.cuoc,online:o.online,cong:o.cong};if(!S.unknown[o.id]||S.unknown[o.id].d<=o.d)S.unknown[o.id]={id:o.id,d:o.d,ten:o.ten,bks:o.bks,ds:o.ds}}
@@ -505,7 +558,7 @@ function vehicleRows(dates){
   Object.values(S.roster).forEach(x=>{if(key(x.bks))car(x.bks)});
   for(const d of dates){
     const mine=S.days[d]||{};
-    const rows=[...Object.entries(mine).map(([id,r])=>({...r,ten:S.roster[id]?.ten||id,out:false})),
+    const rows=[...Object.entries(mine).filter(([id])=>S.roster[id]).map(([id,r])=>({...r,ten:S.roster[id]?.ten||id,out:false})),
       ...Object.entries(S.others?.[d]||{}).filter(([id])=>!mine[id]).map(([id,r])=>({...r,out:!S.roster[id]}))];
     for(const r of rows){if(!key(r.bks))continue;const c=car(r.bks);c.total+=num(r.ds);if(r.ds>0)c.days.add(d);
       c.list.push({d,ten:r.ten,ds:num(r.ds),cuoc:num(r.cuoc),online:r.online||"",cong:num(r.cong),out:r.out})}

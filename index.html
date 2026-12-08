@@ -170,6 +170,15 @@ body.locked .form{grid-template-columns:1fr}
 .grid td.ok{background:#e9f7ee!important}
 .grid td.f small{color:#b3262b}
 .today-alert{background:#fde7e8;color:#b3262b;border-radius:12px;padding:10px 14px;margin:0 0 12px;font-size:15px}.today-alert.ok{background:#e2f6ea;color:#1f7a46}
+tr.new>td{background:#fff4cc!important}
+tr.new>td:first-child{box-shadow:inset 5px 0 0 #e5484d}
+tr.new>td b,tr.new>td:nth-child(2){font-weight:700}
+.grid tr.new>td.f{background:#fde7e8!important}.grid tr.new>td.ok{background:#e9f7ee!important}.grid tr.new>td.off{background:#fff!important}
+.grid tr.new>td:first-child,.grid tr.new>td.name{background:#fff4cc!important}
+.mark{display:block;margin:4px 0 0;padding:3px 9px;font-size:11px;white-space:nowrap;color:#5b7a80}
+tr.new .mark{border-color:#e5a100;color:#8a5a00}
+.acts .mark{margin:0}
+@media(max-width:760px){tr.new{border-left:6px solid #e5484d;background:#fff4cc}tr.new>td:first-child{box-shadow:none}.mark{min-height:34px}}
 .badge{display:inline-block;background:#e5484d;color:#fff;border-radius:20px;padding:0 7px;font-style:normal;font-size:11px;font-weight:700}
 .grid td.day{cursor:pointer}
 #vwho{margin:0 0 10px;line-height:1.8}
@@ -198,7 +207,7 @@ body.locked .form{grid-template-columns:1fr}
 <p>Ngày Lễ Tết (cách nhau dấu phẩy)<br><textarea id="hol" style="height:60px"></textarea></p>
 <p>Hệ số khoán <input type="number" id="k" step="0.05" min="0.5" max="1"></p>
 <p><b>Cảnh báo (tab Cần gọi, Doanh thu theo tài xế, Tin nhắn Zalo)</b> xét doanh số so với mức cần đạt trên các ngày đi làm, bỏ qua ngày nghỉ và đào tạo:<br>
-🔴 Từ 3 ngày liền không đạt: viết tờ trình. 🟡 2 ngày liền không đạt: gọi nhắc. 🔵 Trong 3 ngày có ngày không đạt xen giữa các ngày đạt: xem xét. "Thiếu hôm nay": ai chưa đủ doanh thu của ngày đang chọn đều hiện để liên hệ ngay trong ngày.<br>
+🔴 Từ 3 ngày liền không đạt: viết tờ trình. 🟡 2 ngày liền không đạt: gọi nhắc. 🔵 Trong 3 ngày có ngày không đạt xen giữa các ngày đạt: xem xét. "Thiếu hôm nay": ai chưa đủ doanh thu của ngày đang chọn đều hiện để liên hệ ngay trong ngày. Dòng nền vàng là chưa liên hệ; bấm Gọi, Zalo, Sao chép hoặc "Đánh dấu đã liên hệ" thì trở lại bình thường.<br>
 "Nghi thiếu công": doanh số đạt, nhận chuyến từ 90%, đáp ứng từ 85% nhưng công chính = 0. Đây chỉ là dòng cần đối chiếu.</p>
 <button id="reset">Xoá toàn bộ dữ liệu đã lưu</button></details>
 </main>
@@ -533,7 +542,37 @@ const TABS={today:"📞 Cần gọi",byCar:"🚕 Doanh thu theo xe",byDriver:"�
 const LV={r:"Viết tờ trình",y:"Gọi nhắc",b:"Cần xem xét",1:"Thiếu hôm nay",g:"Đạt",o:"Nghỉ",t:"RTO"};
 const LV_CLASS={t:"b",1:"y"};
 const shortOf=L=>L.filter(x=>x.short).sort((a,b)=>(b.warn?.rank||0)-(a.warn?.rank||0)||a.ds-b.ds);
-const alertBar=(d,n)=>n?`<div class="today-alert">⚠ <b>${n} tài xế chưa đủ doanh thu ngày ${dmy(d)}</b> (${dayKind(d)}). Anh liên hệ ngay.</div>`:`<div class="today-alert ok">✔ Ngày ${dmy(d)} không có tài xế nào thiếu doanh thu.</div>`;
+const alertBar=d=>`<div class="today-alert" data-alert="${d}"></div>`;
+/* việc chưa thao tác thì nổi lên; đã gọi, nhắn, sao chép hoặc đánh dấu thì trở lại bình thường */
+let shortIds=[];
+const isNew=k=>!S.done?.[k];
+const dKey=id=>`d|${S.sel}|${id}`;
+const seen=k=>` data-seen="${esc(k)}"`;
+const MARK='<button type="button" class="mark"></button>';
+function setDone(k,on){
+  const today=new Date().toLocaleDateString("sv"),old=new Date(Date.now()-60*864e5).toLocaleDateString("sv");
+  S.done=Object.fromEntries(Object.entries(S.done||{}).filter(([x,d])=>x!==k&&d>=old));
+  if(on)S.done[k]=today;
+  save();paint();
+}
+const put=(el,html)=>{if(el.dataset.html!==html){el.dataset.html=html;el.innerHTML=html}};
+function paint(){
+  document.querySelectorAll("#view [data-seen]").forEach(row=>{
+    const fresh=isNew(row.dataset.seen);row.classList.toggle("new",fresh);
+    row.querySelectorAll(".mark").forEach(b=>put(b,fresh?"Đánh dấu đã liên hệ":"✓ Đã liên hệ"));
+  });
+  const total=shortIds.length,left=shortIds.filter(id=>isNew(dKey(id))).length;
+  document.querySelectorAll("[data-alert]").forEach(el=>{
+    const d=el.dataset.alert;el.classList.toggle("ok",!left);
+    put(el,left?`⚠ <b>Còn ${left}/${total} tài xế thiếu doanh thu ngày ${dmy(d)} chưa liên hệ</b> (${dayKind(d)}).`
+      :total?`✔ Đã liên hệ đủ ${total} tài xế thiếu doanh thu ngày ${dmy(d)}.`:`✔ Ngày ${dmy(d)} không có tài xế nào thiếu doanh thu.`);
+  });
+  const btn=$('#tabs [data-t="zalo"]');if(!btn)return;
+  let badge=btn.querySelector(".badge");
+  if(!left){badge?.remove();return}
+  if(!badge){btn.insertAdjacentHTML("beforeend",' <em class="badge"></em>');badge=btn.querySelector(".badge")}
+  put(badge,String(left));
+}
 const dayKind=d=>isHigh(d)?"mốc 2: Thứ 6, 7, Chủ nhật, Lễ":"mốc 1: Thứ 2 đến Thứ 5";
 function render(){
   $("#s-roster").textContent=Object.keys(S.roster).length?`${Object.keys(S.roster).length} tài xế`:"Chọn hoặc kéo file danh sách tài xế";
@@ -545,8 +584,8 @@ function render(){
   $("#iosum").textContent="📁 Nạp file và sao lưu"+(dates.length?` · số liệu đến ${dmy(dates.at(-1))}`:"");
   $("#tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;render();scrollTo(0,0)});
   if(!dates.includes(S.sel))S.sel=dates.at(-1);
-  const nShort=dates.length?shortOf(todayList(S.sel)).length:0;
-  if(nShort)$('#tabs [data-t="zalo"]').insertAdjacentHTML("beforeend",` <em class="badge">${nShort}</em>`);
+  shortIds=dates.length?shortOf(todayList(S.sel)).map(x=>x.id):[];
+  paint();
   if($("#day")){$("#day").value=S.sel;$("#day").onchange=e=>{S.sel=e.target.value;save();render()}}
   if(tab==="fleet")return renderFleet();
   if(tab==="cars")return renderCars();
@@ -565,10 +604,10 @@ function renderToday(d){
   const cards=[["","Tổng doanh số",money(L.reduce((a,x)=>a+x.ds,0))],["y","📞 Thiếu hôm nay",shortOf(L).length],["r","🔴 Viết tờ trình",count("r")],["y","🟡 Gọi nhắc",count("y")],["","🔵 Cần xem xét",count("b")],["g","🟢 Đạt hôm nay",L.filter(x=>x.met).length],["","Nghỉ",L.filter(x=>x.off).length],["y","Nghi thiếu công",miss],["","RTO (không khoán)",count("t")],["","Không có trong file",absent]];
   const pick={short:x=>x.short,g:x=>x.met,o:x=>x.off,miss:x=>x.miss,all:()=>true}[filter]||(x=>x.lv===filter);
   const show=L.filter(pick).sort((a,b)=>(b.warn?.rank||0)-(a.warn?.rank||0)||b.streak-a.streak||a.ds-b.ds);
-  $("#view").innerHTML=alertBar(d,shortOf(L).length)+`<div class="cards">${cards.map(c=>`<div class="card ${c[0]}">${c[1]}<b>${c[2]}</b></div>`).join("")}</div>
+  $("#view").innerHTML=alertBar(d)+`<div class="cards">${cards.map(c=>`<div class="card ${c[0]}">${c[1]}<b>${c[2]}</b></div>`).join("")}</div>
   <div class="bar" id="f">${[["short","📞 Thiếu hôm nay"],["r","Viết tờ trình"],["y","Gọi nhắc"],["b","Cần xem xét"],["g","Đạt hôm nay"],["o","Nghỉ"],["miss","Nghi thiếu công"],["t","RTO"],["all","Tất cả"]].map(([k,v])=>`<button data-f="${k}" class="${k===filter?"on":""}">${v}</button>`).join("")}<button id="x" class="main">Xuất Excel danh sách này</button></div>`+
   tableHtml(["Mức","Tài xế","Số điện thoại","Mã SAP","Biển số","Doanh số","Cần đạt","Cuốc","Online","Công","Ngày liền không đạt","Lý do"],
-    show.map(x=>`<tr class="fold"><td><span class="tag ${LV_CLASS[x.lv]||x.lv}">${LV[x.lv]}</span></td><td>${esc(S.roster[x.id].ten)}${x.rto?" (RTO)":""}</td><td><input class="phone" data-p="${x.id}" value="${esc(S.phones[x.id]||"")}" placeholder="thêm số" inputmode="tel">${contact(x.id)}</td><td>${esc(x.id)}</td><td>${esc(x.bks)}</td><td class="n">${money(x.ds)}</td><td class="n">${x.rto?"":money(x.need)}</td><td class="n">${x.cuoc}</td><td>${esc(x.online)}</td><td class="n">${x.cong}</td><td class="n">${x.streak||""}</td><td>${esc(x.why)}</td></tr>`)).replace('class="box"','class="box today"');
+    show.map(x=>{const act=x.short||x.warn?.rank>1;return `<tr class="fold"${act?seen(dKey(x.id)):""}><td><span class="tag ${LV_CLASS[x.lv]||x.lv}">${LV[x.lv]}</span>${act?MARK:""}</td><td>${esc(S.roster[x.id].ten)}${x.rto?" (RTO)":""}</td><td><input class="phone" data-p="${x.id}" value="${esc(S.phones[x.id]||"")}" placeholder="thêm số" inputmode="tel">${contact(x.id)}</td><td>${esc(x.id)}</td><td>${esc(x.bks)}</td><td class="n">${money(x.ds)}</td><td class="n">${x.rto?"":money(x.need)}</td><td class="n">${x.cuoc}</td><td>${esc(x.online)}</td><td class="n">${x.cong}</td><td class="n">${x.streak||""}</td><td>${esc(x.why)}</td></tr>`})).replace('class="box"','class="box today"');
   $("#view").querySelector(".box").insertAdjacentHTML("beforebegin",'<p class="hint">Bấm vào thẻ để xem thêm chi tiết.</p>');
   $("#view").insertAdjacentHTML("beforeend",`<details><summary><b>Thêm số điện thoại hàng loạt</b> (đã có ${Object.keys(S.phones).length} số)</summary><p>Dán danh sách, mỗi dòng gồm mã SAP hoặc biển số hoặc họ tên, kèm số điện thoại. Chép 2 cột từ Excel là được.</p><textarea id="pp" style="height:120px"></textarea><div class="bar"><button id="ppb" class="main">Lưu số điện thoại</button></div></details>`);
   const un=Object.values(S.unknown||{}).filter(o=>!S.roster[o.id]).sort((a,b)=>b.d.localeCompare(a.d)||b.ds-a.ds);
@@ -672,7 +711,7 @@ function renderDriver(d){
   const draw=()=>{
     list=periodFilter(rows);
     $("#pcnt").textContent=`Đang hiện ${list.length}/${rows.length} tài xế · Tổng ${money(list.reduce((a,r)=>a+r.total,0))}đ`;
-    gridTable($("#plist"),head,list.map(r=>`<tr><td>${esc(r.id)}</td><td class="name"><b>${esc(r.ten)}</b>${r.warn?`<span class="tag ${r.warn.lv}">${r.warn.text}</span>`:""}${r.warn&&r.warn.rank>1?contact(r.id):""}</td><td>${esc(r.bks||"")}</td><td class="n">${money(r.total)}</td><td class="n">${r.ca}</td><td class="n">${money(r.avg)}</td><td class="n">${r.cong}</td><td class="n">${r.miss}</td>${dates.map(x=>cell(r,x)).join("")}</tr>`),8,1);
+    gridTable($("#plist"),head,list.map(r=>`<tr${r.warn?.rank>1?seen(dKey(r.id)):""}><td>${esc(r.id)}</td><td class="name"><b>${esc(r.ten)}</b>${r.warn?`<span class="tag ${r.warn.lv}">${r.warn.text}</span>`:""}${r.warn&&r.warn.rank>1?contact(r.id)+MARK:""}</td><td>${esc(r.bks||"")}</td><td class="n">${money(r.total)}</td><td class="n">${r.ca}</td><td class="n">${money(r.avg)}</td><td class="n">${r.cong}</td><td class="n">${r.miss}</td>${dates.map(x=>cell(r,x)).join("")}</tr>`),8,1);
   };
   draw();spanBind();
   $("#pq").oninput=e=>{perF.q=e.target.value;draw()};
@@ -766,8 +805,8 @@ function renderZalo(d){
   if(zaloMode==="one"){
     const groups={short:["📞 Thiếu hôm nay",shortOf(L)],r:["Viết tờ trình",L.filter(x=>x.lv==="r")],y:["Gọi nhắc",L.filter(x=>x.lv==="y")]};
     const list=zaloLv==="short"?groups.short[1]:[...groups[zaloLv][1]].sort((a,b)=>b.streak-a.streak||a.ds-b.ds);
-    $("#view").innerHTML=alertBar(d,groups.short[1].length)+bar+`<div class="bar">${Object.entries(groups).map(([k,[v,g]])=>`<button data-l="${k}" class="${k===zaloLv?"on":""}">${v} (${g.length})</button>`).join("")}</div>`+
-      tableHtml(["Tài xế","Số điện thoại","Tin nhắn",""],list.map(x=>`<tr><td>${esc(S.roster[x.id].ten)}<br><small>${esc(x.bks)}</small>${x.warn?.rank>1?` <span class="tag ${x.lv}">${LV[x.lv]}</span>`:""}</td><td>${esc(S.phones[x.id]||"")}${contact(x.id)}</td><td class="msg" style="white-space:pre-line">${esc(driverMsg(d,x))}</td><td><button data-c="${x.id}" class="main">${sent.has(d+x.id)?"✔ Đã chép":"📋 Sao chép"}</button></td></tr>`));
+    $("#view").innerHTML=alertBar(d)+bar+`<div class="bar">${Object.entries(groups).map(([k,[v,g]])=>`<button data-l="${k}" class="${k===zaloLv?"on":""}">${v} (${g.length})</button>`).join("")}</div>`+
+      tableHtml(["Tài xế","Số điện thoại","Tin nhắn",""],list.map(x=>`<tr${seen(dKey(x.id))}><td>${esc(S.roster[x.id].ten)}<br><small>${esc(x.bks)}</small>${x.warn?.rank>1?` <span class="tag ${x.lv}">${LV[x.lv]}</span>`:""}</td><td>${esc(S.phones[x.id]||"")}${contact(x.id)}</td><td class="msg" style="white-space:pre-line">${esc(driverMsg(d,x))}</td><td><button data-c="${x.id}" class="main">${sent.has(d+x.id)?"✔ Đã chép":"📋 Sao chép"}</button> ${MARK}</td></tr>`));
     $("#view").querySelectorAll("[data-z]").forEach(a=>a.addEventListener("click",()=>{copy(driverMsg(d,judge(d,a.dataset.z)));say("Đã chép tin nhắn, sang Zalo anh chỉ cần dán.")}));
     $("#view").querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>{zaloLv=b.dataset.l;render()});
     $("#view").querySelectorAll("[data-c]").forEach(b=>b.onclick=async()=>{await copy(driverMsg(d,judge(d,b.dataset.c)));sent.add(d+b.dataset.c);b.textContent="✔ Đã chép"});
@@ -782,11 +821,18 @@ $("#view").addEventListener("click",e=>{
   if(e.target.closest("input,select,textarea,button,a,label"))return;
   e.target.closest("tr.fold")?.classList.toggle("open");
 });
+/* ghi nhận thao tác trên một dòng */
+$("#view").addEventListener("click",e=>{
+  const row=e.target.closest("[data-seen]");if(!row)return;
+  const k=row.dataset.seen;
+  if(e.target.closest(".mark"))setDone(k,isNew(k));
+  else if(isNew(k)&&(row.matches("tr.click")||e.target.closest('a[href^="tel:"],a[href*="zalo.me"],[data-c],[data-lc]')))setDone(k,true);
+},true);
 /* gắn tên cột cho từng ô để điện thoại hiển thị dạng thẻ */
-new MutationObserver(()=>document.querySelectorAll("#view table").forEach(t=>{
+new MutationObserver(()=>{paint();document.querySelectorAll("#view table").forEach(t=>{
   const head=[...t.rows[0]?.cells||[]].map(c=>c.textContent);
   [...t.rows].slice(1).forEach(r=>[...r.cells].forEach((c,i)=>c.dataset.l=head[i]||""));
-})).observe(document.querySelector("#view"),{childList:true,subtree:true});
+})}).observe(document.querySelector("#view"),{childList:true,subtree:true});
 
 /* ---------- quản lý đội xe (độc lập với phần tính công) ---------- */
 const FL_STATUS=["Đang vận doanh","Xe trống chờ giao","Đang bảo dưỡng","Đang sửa chữa","Chờ đăng kiểm","Xe nằm (tai nạn, thủ tục)","Ngừng khai thác"];
@@ -1000,7 +1046,7 @@ function flDue(D,X){
   const draw=()=>{const q=key(fl.dq),n=fl.dpage*150;
     shown=items.filter(({c,a})=>(!q||key(c.plate).includes(q)||key(c.driver).includes(q))&&(!fl.dk||a.k===fl.dk)&&(!fl.dl||(fl.dl==="over"?a.over:fl.dl==="today"?a.left===0:fl.dl==="week"?a.left!=null&&a.left>=0&&a.left<=7:a.lv===fl.dl)));
     $("#dcnt").textContent=`${money(shown.length)} hạng mục`;
-    $("#dlist").innerHTML=tableHtml(["Biển số","Đội xe","Tài xế","Trạng thái","Hạng mục","Mức"],shown.slice(0,n).map(({c,a})=>`<tr class="click" data-pl="${esc(c.plate)}"><td><b>${esc(c.plate)}</b></td><td>${esc(c.team)}</td><td>${esc(c.driver)}</td><td>${esc(c.status)}</td><td>${esc(a.text)}</td><td><span class="tag ${a.lv}">${a.lv==="r"?"Đỏ":"Vàng"}</span></td></tr>`))+(shown.length>n?`<div class="bar"><button id="dmore" class="main">Xem thêm (còn ${money(shown.length-n)})</button></div>`:"");
+    $("#dlist").innerHTML=tableHtml(["Biển số","Đội xe","Tài xế","Trạng thái","Hạng mục","Mức"],shown.slice(0,n).map(({c,a})=>`<tr class="click" data-pl="${esc(c.plate)}"${seen(`f|${c.plate}|${a.k}|${a.lv}`)}><td><b>${esc(c.plate)}</b></td><td>${esc(c.team)}</td><td>${esc(c.driver)}</td><td>${esc(c.status)}</td><td>${esc(a.text)}</td><td><span class="tag ${a.lv}">${a.lv==="r"?"Đỏ":"Vàng"}</span></td></tr>`))+(shown.length>n?`<div class="bar"><button id="dmore" class="main">Xem thêm (còn ${money(shown.length-n)})</button></div>`:"");
   };
   draw();
   $("#dq").oninput=e=>{fl.dq=e.target.value;fl.dpage=1;draw()};
@@ -1298,7 +1344,7 @@ function renderWallet(){
   <p id="note" style="white-space:pre-line;color:var(--red)">${esc(walletNote)}</p>
   <div class="bar"><b>${list.length} tài xế âm ví (số liệu ngày ${dmy(w.day)}), tổng -${money(list.reduce((a,x)=>a+x[1],0))}</b>${list.length?'<button id="clear">Xoá danh sách</button>':""}</div>
   ${w.day!==today&&list.length?'<p style="color:var(--red)"><b>Đây là số liệu ngày cũ. Anh nhập lại số hôm nay trước khi gửi.</b></p>':""}`+
-  tableHtml(["Tài xế","Biển số","Ví âm","Tin nhắn",""],list.map(([id,v])=>`<tr><td>${esc(S.roster[id].ten)}${isRto(id)?" (RTO)":" (không phải RTO)"}<br><small>${esc(id)}</small></td><td>${esc(plateOf(id))}${contact(id)}</td><td class="n">-${money(v)}</td><td class="msg">${esc(walletMsg(w.day,v))}</td><td><button data-c="${id}" class="main">📋 Sao chép</button> <button data-x="${id}">Xoá</button></td></tr>`));
+  tableHtml(["Tài xế","Biển số","Ví âm","Tin nhắn",""],list.map(([id,v])=>`<tr${seen(`w|${w.day}|${id}`)}><td>${esc(S.roster[id].ten)}${isRto(id)?" (RTO)":" (không phải RTO)"}<br><small>${esc(id)}</small></td><td>${esc(plateOf(id))}${contact(id)}</td><td class="n">-${money(v)}</td><td class="msg">${esc(walletMsg(w.day,v))}</td><td><button data-c="${id}" class="main">📋 Sao chép</button> <button data-x="${id}">Xoá</button> ${MARK}</td></tr>`));
   $("#view").querySelectorAll("[data-z]").forEach(a=>a.addEventListener("click",()=>{copy(walletMsg(w.day,w.items[a.dataset.z]));say("Đã chép tin nhắn, sang Zalo anh chỉ cần dán.")}));
   const commit=items=>{S.wallet={day:today,items};save();render()};
   const current=()=>w.day===today?{...w.items}:{};
@@ -1352,7 +1398,7 @@ function renderLoans(){
    <datalist id="lwhys"><option value="Chủ xe nghỉ phép"><option value="Chủ xe nghỉ ốm"><option value="Chủ xe nghỉ không lương"><option value="Xe chính đang sửa"></datalist>
    ${off.length?`<details><summary><b>${off.length} xe có tài xế nghỉ ngày ${dmy(S.sel)}</b> (bấm để chọn nhanh)</summary><div class="bar">${off.map(x=>`<button data-off="${x.id}">${esc(plateOf(x.id))} · ${esc(S.roster[x.id].ten)}</button>`).join("")}</div></details>`:""}
    <div class="bar">${[["open","Chưa trả"],["all","Tất cả"]].map(([k,v])=>`<button data-ls="${k}" class="${k===loanShow?"on":""}">${v}</button>`).join("")}<button id="lx">Xuất Excel</button><b>${S.loans.filter(l=>["now","late"].includes(loanState(l))).length} xe đang giao tạm</b></div>`+
-   tableHtml(["Tình trạng","Xe","Người nhận","Thời gian","Lý do",""],list.map(l=>{const st=loanState(l);return `<tr><td><span class="tag ${LOAN[st][0]}">${LOAN[st][1]}</span></td><td><span><b>${esc(l.plate)}</b><br><small>${esc(l.owner)}</small></span></td><td><span>${esc(l.temp)}${loanPhone(l)}</span></td><td>${dmy(l.from)} → ${l.back?dmy(l.back):l.to?dmy(l.to):"chưa hẹn"}</td><td>${esc(l.why)}</td><td><span class="acts"><button data-lc="${l.n}">📋 Tin nhắn</button>${st==="done"?"":`<button data-lb="${l.n}" class="main">${st==="next"?"Huỷ":"Trả xe"}</button>`}<button data-ld="${l.n}">✕</button></span></td></tr>`})).replace('class="box"','class="box loans"');
+   tableHtml(["Tình trạng","Xe","Người nhận","Thời gian","Lý do",""],list.map(l=>{const st=loanState(l);return `<tr${st==="done"?"":seen(`l|${l.n}|${st}`)}><td><span class="tag ${LOAN[st][0]}">${LOAN[st][1]}</span></td><td><span><b>${esc(l.plate)}</b><br><small>${esc(l.owner)}</small></span></td><td><span>${esc(l.temp)}${loanPhone(l)}</span></td><td>${dmy(l.from)} → ${l.back?dmy(l.back):l.to?dmy(l.to):"chưa hẹn"}</td><td>${esc(l.why)}</td><td><span class="acts"><button data-lc="${l.n}">📋 Tin nhắn</button>${st==="done"?"":`<button data-lb="${l.n}" class="main">${st==="next"?"Huỷ":"Trả xe"}</button>`}<button data-ld="${l.n}">✕</button>${st==="done"?"":MARK}</span></td></tr>`})).replace('class="box"','class="box loans"');
   const byN=n=>S.loans.find(l=>l.n===+n),redo=()=>{save();render()};
   $("#view").querySelectorAll("[data-off]").forEach(b=>b.onclick=()=>{const c=cars[key(plateOf(b.dataset.off))];$("#lcar").value=carLabel(c);$("#lwhy").value="Chủ xe nghỉ";$("#lfrom").value=S.sel>todayIso()?S.sel:todayIso();$("#ldrv").focus()});
   $("#ldrv").onchange=()=>{const id=ids.find(i=>drvLabel(i)===$("#ldrv").value);if(id&&S.phones[id])$("#lphone").value=S.phones[id]};
@@ -1454,6 +1500,7 @@ function backupSheets(){
     {name:"Ví âm",rows:[["Ngày","Mã SAP","Họ tên","Số tiền âm"],...Object.entries(S.wallet?.items||{}).map(([id,v])=>[S.wallet.day,id,name(id),v])]},
     {name:"Ngoài danh sách",rows:[["Mã SAP","Họ tên","Biển số","Ngày","Doanh số"],...Object.values(S.unknown||{}).map(o=>[o.id,o.ten,o.bks,o.d,o.ds])]},
     {name:"Giao xe tạm",rows:[["Mã lượt","Biển số","Chủ xe","Mã SAP người nhận","Người nhận","Số điện thoại","Từ ngày","Hẹn trả","Đã trả ngày","Lý do"],...(S.loans||[]).map(l=>[String(l.n),l.plate,l.owner,l.tempId,l.temp,l.phone,l.from,l.to,l.back,l.why])]},
+    {name:"Đã liên hệ",rows:[["Việc","Ngày đánh dấu"],...Object.entries(S.done||{})]},
     {name:"Cài đặt",rows:[["Mục","Giá trị"],["Hệ số khoán",S.k],["Ngày Lễ Tết",S.holidays??HOLIDAYS],["Ngưỡng đỏ %",S.low],["Ngày sao lưu",S.backupAt]]}];
   return sheets;
 }
@@ -1484,6 +1531,7 @@ async function readBackup(file){
   for(const[d,id,,v]of await rows("Ví âm"))if(text(id)){o.wallet??={day:anyDate(d),items:{}};o.wallet.items[text(id)]=num(v)}
   for(const[id,ten,bks,d,ds]of await rows("Ngoài danh sách"))if(text(id))o.unknown[text(id)]={id:text(id),ten:text(ten),bks:text(bks),d:anyDate(d),ds:num(ds)};
   o.loans=(await rows("Giao xe tạm")).filter(r=>text(r[1])).map((r,i)=>({n:num(r[0])||i+1,plate:text(r[1]),owner:text(r[2]),tempId:text(r[3]),temp:text(r[4]),phone:phoneOf(text(r[5])),from:anyDate(r[6])||"",to:anyDate(r[7])||"",back:anyDate(r[8])||"",why:text(r[9])}));
+  for(const[k,v]of await rows("Đã liên hệ"))if(text(k))(o.done??={})[text(k)]=anyDate(v)||text(v);
   for(const[k,v]of await rows("Cài đặt")){
     if(k==="Hệ số khoán")o.k=num(v)||0.85;
     if(k==="Ngày Lễ Tết")o.holidays=String(v??"");

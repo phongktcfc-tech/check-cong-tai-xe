@@ -712,11 +712,16 @@ function paint(){
     put(el,left?`⚠ <b>Còn ${left}/${total} tài xế thiếu doanh thu ngày ${dmy(d)} chưa liên hệ</b> (${dayKind(d)}).`
       :total?`✔ Đã liên hệ đủ ${total} tài xế thiếu doanh thu ngày ${dmy(d)}.`:`✔ Ngày ${dmy(d)} không có tài xế nào thiếu doanh thu.`);
   });
-  const btn=$('#tabs [data-t="zalo"]');if(!btn)return;
-  let badge=btn.querySelector(".badge");
-  if(!left){badge?.remove();return}
-  if(!badge){btn.insertAdjacentHTML("beforeend",' <em class="badge"></em>');badge=btn.querySelector(".badge")}
-  put(badge,String(left));
+  badge("zalo",left);
+  const M=S.maint||{};
+  badge("maint",Object.entries(M).filter(([k,m])=>maintOf(m).lv!=="g"&&isNew(`m|${k}|${m.done}`)).length);
+}
+function badge(tabKey,n){
+  const btn=$(`#tabs [data-t="${tabKey}"]`);if(!btn)return;
+  let el=btn.querySelector(".badge");
+  if(!n){el?.remove();return}
+  if(!el){btn.insertAdjacentHTML("beforeend",' <em class="badge"></em>');el=btn.querySelector(".badge")}
+  put(el,String(n));
 }
 const dayKind=d=>isHigh(d)?"mốc 2: Thứ 6, 7, Chủ nhật, Lễ":"mốc 1: Thứ 2 đến Thứ 5";
 function render(){

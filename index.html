@@ -606,31 +606,32 @@ function myPlates(){
   for(const t of S.cars||[])for(const r of t.rows)add(r[2]);
   return m;
 }
-async function loadMaint(file){
+async function loadMaint(file,daily){
   const b=await readBook(file),mine=myPlates();
   for(const n of b.names){
     const rows=Array.from(await b.rows(n),r=>Array.from(r||[],v=>v??""));
-    const h=rows.slice(0,15).findIndex(r=>r.some(c=>key(c)==="bks")&&r.some(c=>key(c)==="soodo"));
+    const PL=["bks","biensoxe","bienso","bsx","bienkiemsoat","bks"],OD=["soodo","odo","odometer","sokm","tongsokm","sokmodo","kmodo","odohientai"];
+    const h=rows.slice(0,15).findIndex(r=>r.some(c=>PL.includes(key(c)))&&r.some(c=>OD.includes(key(c))));
     if(h<0)continue;
     const head=rows[h].map(key),at=(...a)=>head.findIndex(c=>a.includes(c));
-    const iP=at("bks"),iO=at("soodo"),iD=at("ngaylaythongtinodo"),iA=at("soodotbngay"),iC=at("capbaoduong"),iM=at("dongxe");
+    const iP=at(...PL),iO=at(...OD),iD=at("ngaylaythongtinodo","ngaycapnhat","ngaylayodo","ngaycapnhatodo","ngay","date","thoigian"),iA=at("soodotbngay"),iC=at("capbaoduong"),iM=at("dongxe");
     const M=S.maint??={};let isNew=0,upd=0,same=0,old=0,drop=0,seenN=0,total=0;
     for(const r of rows.slice(h+1)){
       const k=key(r[iP]);if(!k)continue;total++;
       if(!mine.has(k))continue;seenN++;
       const odo=num(r[iO]);if(!odo)continue;
-      const date=flDate(r[iD])||new Date().toLocaleDateString("sv"),cap=num(r[iC]);
+      const date=(iD>=0&&flDate(r[iD]))||new Date().toLocaleDateString("sv"),cap=iC>=0?num(r[iC]):0;
       const cur=M[k];
       if(!cur){
-        M[k]={plate:mine.get(k).plate,model:String(r[iM]??"").trim(),odo,date,avg:num(r[iA]),
+        M[k]={plate:mine.get(k).plate,model:iM>=0?String(r[iM]??"").trim():"",odo,date,avg:iA>=0?num(r[iA]):0,
           done:cap&&cap%MAINT_INT===0&&cap>=odo?cap-MAINT_INT:Math.floor(odo/MAINT_INT)*MAINT_INT};
         isNew++;continue;
       }
       if(date<cur.date){old++;continue}
       if(date===cur.date&&odo===cur.odo){same++;continue}
       if(odo<cur.odo)drop++;
-      cur.prev=cur.odo;cur.prevDate=cur.date;cur.odo=odo;cur.date=date;cur.avg=num(r[iA])||cur.avg;
-      cur.model=cur.model||String(r[iM]??"").trim();upd++;
+      cur.prev=cur.odo;cur.prevDate=cur.date;cur.odo=odo;cur.date=date;cur.avg=(iA>=0&&num(r[iA]))||cur.avg;
+      cur.model=cur.model||(iM>=0?String(r[iM]??"").trim():"");upd++;
     }
     S.maintFrom=file.name;
     return `Đã đọc ${total} xe trong file, ${seenN} xe là xe của anh.\nXe mới: ${isNew}. Cập nhật ODO: ${upd}. Không đổi: ${same}.`
@@ -638,7 +639,7 @@ async function loadMaint(file){
       +(drop?`\n⚠ ${drop} xe có ODO nhỏ hơn lần trước, anh kiểm tra lại.`:"")
       +`\nXe của anh không có trong file thì giữ nguyên ODO cũ.`;
   }
-  throw new Error("Không thấy cột 'BKS' và 'Số ODO' trong file.");
+  throw new Error("Không thấy cột biển số (BKS) và cột ODO trong file.");
 }
 const maintOf=m=>{
   const target=m.done+MAINT_INT,left=target-m.odo,since=m.odo-m.done;
@@ -646,7 +647,7 @@ const maintOf=m=>{
   return {target,left,since,lv};
 };
 const MAINT_LV={r:"Quá mốc, đi bảo dưỡng",y:"Sắp đến mốc",g:"Chưa đến mốc",n:"Chưa có ODO"};
-let mtF={q:"",f:"alert"};
+let mtF={q:"",f:"all"};
 function renderMaint(){
   const mine=myPlates(),M=S.maint||{},today=new Date().toLocaleDateString("sv");
   const L=[...mine.entries()].map(([k,e])=>{const m=M[k];return {k,e,m,...(m?maintOf(m):{lv:"n"})}});
@@ -664,14 +665,14 @@ function renderMaint(){
       :`<td colspan="5"><small>Chưa có trong file đã nạp</small></td><td></td><td><button data-modo="${x.k}">Nhập ODO</button></td>`)+`</tr>`}).join("");
   const filt=[["alert","Cần xử lý"],["r","Quá mốc"],["y","Sắp đến mốc"],["g","Chưa đến mốc"],["n","Chưa có ODO"],["all","Tất cả"]];
   $("#view").innerHTML=`<div class="cards">${cards.map(c=>`<div class="card ${c[0]}">${c[1]}<b>${c[2]}</b></div>`).join("")}</div>
-  <div class="bar">${filt.map(([k,v])=>`<button data-mf="${k}" class="${k===mtF.f?"on":""}">${v}</button>`).join("")}<input id="mtq" placeholder="Tìm biển số hoặc tài xế" value="${esc(mtF.q)}"><label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">📂 Nạp file bảo dưỡng tổng<input type="file" id="mtfile" accept=".xlsx" hidden></label><button id="mtx" class="main">Xuất Excel</button></div>
+  <div class="bar">${filt.map(([k,v])=>`<button data-mf="${k}" class="${k===mtF.f?"on":""}">${v}</button>`).join("")}<input id="mtq" placeholder="Tìm biển số hoặc tài xế" value="${esc(mtF.q)}"><label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">📥 Nạp ODO hằng ngày<input type="file" id="mtday" accept=".xlsx" hidden></label><label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">📂 Nạp file kế hoạch bảo dưỡng<input type="file" id="mtfile" accept=".xlsx" hidden></label><button id="mtx" class="main">Xuất Excel</button></div>
   <p class="hint2">Chu kỳ ${money(MAINT_INT)} km, cảnh báo vàng từ ${money(MAINT_WARN)} km kể từ mốc trước (còn 500 km). ODO lấy từ file tổng, chỉ nhận ODO mới hơn; xe không có trong file hôm sau thì giữ nguyên ODO cũ.${S.maintFrom?" File gần nhất: "+esc(S.maintFrom)+".":""}</p>`
   +tableHtml(["Mức","Biển số","Dòng xe","Tài xế","ODO","Ngày lấy ODO","Mốc tới","Còn lại (km)","Tăng từ lần nạp trước",""],[rows||`<tr><td colspan="10">Không có xe nào trong mục này.</td></tr>`]);
   paint();
   const v=$("#view");
   v.querySelectorAll("[data-mf]").forEach(b=>b.onclick=()=>{mtF.f=b.dataset.mf;render()});
   $("#mtq").oninput=e=>{mtF.q=e.target.value;const p=e.target.selectionStart;render();const i=$("#mtq");i.focus();i.setSelectionRange(p,p)};
-  $("#mtfile").onchange=async e=>{const f=e.target.files[0];if(!f)return;say("Đang đọc file...");try{const m=await loadMaint(f);save();render();say(m)}catch(err){say("⚠ "+err.message)}e.target.value=""};
+  for(const[id,daily]of[["mtfile",0],["mtday",1]])$("#"+id).onchange=async e=>{const f=e.target.files[0];if(!f)return;say("Đang đọc file...");try{const m=await loadMaint(f,daily);save();render();say(m)}catch(err){say("⚠ "+err.message)}e.target.value=""};
   v.querySelectorAll("[data-mdone]").forEach(b=>b.onclick=()=>{const m=M[b.dataset.mdone];if(!m||!confirm(`Xe ${m.plate} đã bảo dưỡng mốc ${money(m.done+MAINT_INT)} km?`))return;m.done=Math.max(m.done+MAINT_INT,Math.floor(m.odo/MAINT_INT)*MAINT_INT);save();render()});
   v.querySelectorAll("[data-modo]").forEach(b=>b.onclick=()=>{
     const k=b.dataset.modo,m=(S.maint??={})[k],s=prompt(`ODO hiện tại của xe ${mine.get(k)?.plate} (km):`,m?m.odo:"");if(s==null)return;

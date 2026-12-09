@@ -755,6 +755,19 @@ async function loadGiao(file){
   }
   throw new Error("Không nhận ra file. Cần file xe về tổ (cột Số khung, Trạng thái cấp 1/2/3) hoặc file giao xe của sếp (cột Họ tên KH, Số khung).");
 }
+const giaoMsg=(x,c)=>`Kính chào KH ${x.name}
+Em xin thông báo, hôm nay Depot Cần Thơ 1 đã sẵn sàng bàn giao xe RTO cho Anh.
+Thông tin xe bàn giao:
+Dòng xe: ${x.model||c?.model||""}
+Biển số: ${x.plate||c?.plate||""}
+Màu xe: ${x.color||""}
+Giấy tờ cần mang theo:
+CCCD bản gốc.
+Giấy phép lái xe (GPLX).
+Thẻ nghiệp vụ.
+Kính mời Anh sắp xếp thời gian đến Depot Cần Thơ 1 trong giờ làm việc hôm nay để hoàn tất thủ tục và nhận xe.
+Anh vui lòng phản hồi đến nhận xe để Depot chủ động chuẩn bị.
+Em cảm ơn Anh/Chị`;
 function renderGiao(){
   const F=S.fleetIn?.cars||{},H=S.handover,rows=H?.rows||[];
   const byP=new Map(Object.values(F).filter(c=>c.plate).map(c=>[normPlate(c.plate),c]));
@@ -766,19 +779,23 @@ function renderGiao(){
   const load=(id,label)=>`<label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">${label}<input type="file" id="${id}" accept=".xlsx" hidden></label>`;
   const freeOk=free.filter(f=>f.st.lv==="g"),spare=freeOk.filter(f=>!f.to);
   const need={};items.filter(i=>!i.c||i.st.lv!=="g").forEach(i=>{const k=key(i.x.model);need[k]=(need[k]||0)+1});
-  const cards=[["","Khách nhận xe "+(H?dmy(H.date):""),rows.length],["g","Xe giao được ngay",cnt("g")],["y","Xe chưa giao được",cnt("y")+cnt("b")],["r","Chưa thấy xe trong tổ",cnt("r")],["g","Xe trống giao được, chưa có khách",spare.length]];
+  const cards=[["","Khách nhận xe "+(H?dmy(H.date):""),rows.length],["g","Xe giao được ngay",cnt("g")],["y","Xe chưa giao được",cnt("y")+cnt("b")],["g","Xe trống giao được, chưa có khách",spare.length]];
   const tel=p=>p?`<span class="contact"><a href="tel:${p}">📞 Gọi</a><a href="https://zalo.me/${p}" target="_blank" rel="noopener">💬 Zalo</a></span>`:"";
-  const tr1=items.map(({x,c,st})=>`<tr${st.lv==="g"?seen(`g|${H.date}|${x.vin}`):""}><td><span class="tag ${st.lv}">${st.text}</span>${st.lv==="g"?MARK:""}</td><td>${esc(x.name)}${tel(x.phone)}</td><td>${esc(x.model)}<br><small>${esc(x.color)}</small></td><td>${esc(x.plate||c?.plate||"")}</td><td>${esc(x.vin)}</td><td>${c?`${esc(c.l1)}<br><small>${esc(c.l2)} · ${esc(c.l3)}</small>`:"<small>Không có trong file xe về tổ</small>"}</td><td>${esc(x.sign1)}<br><small>${esc(x.sign2)}</small></td><td>${esc(x.seller)}</td></tr>`);
+  const shown=items.filter(i=>i.c);
+  const tr1=shown.map(({x,c,st})=>`<tr${st.lv==="g"?seen(`g|${H.date}|${x.vin}`):""}><td><span class="tag ${st.lv}">${st.text}</span>${st.lv==="g"?MARK:""}</td><td>${esc(x.name)}${x.phone?`<span class="contact"><a href="tel:${x.phone}">📞 Gọi</a><a href="https://zalo.me/${x.phone}" target="_blank" rel="noopener" data-gz="${esc(x.vin)}">💬 Zalo</a></span>`:""}</td><td>${esc(x.model)}<br><small>${esc(x.color)}</small></td><td>${esc(x.plate||c.plate||"")}</td><td>${esc(c.l1)}<br><small>${esc(c.l2)} · ${esc(c.l3)}</small></td><td>${esc(x.sign1)}<br><small>${esc(x.sign2)}</small></td><td class="msg" style="white-space:pre-line">${st.lv==="g"?esc(giaoMsg(x,c)):""}</td><td>${st.lv==="g"?`<button data-gc="${esc(x.vin)}" class="main">📋 Sao chép</button>`:""}</td></tr>`);
   const tr2=free.map(({c,st,to})=>`<tr><td><span class="tag ${st.lv}">${st.text}</span></td><td>${esc(c.plate||"chưa có biển số")}</td><td>${esc(c.vin)}</td><td>${esc(c.model)}</td><td>${esc(c.l2)}<br><small>${esc(c.l3)}</small></td><td>${to?`Khách ${esc(to.name)}`:st.lv==="g"?"<b>Chưa có khách</b>":""}</td></tr>`);
   $("#view").innerHTML=`<div class="cards">${cards.map(c=>`<div class="card ${c[0]}">${c[1]}<b>${c[2]}</b></div>`).join("")}</div>
   <div class="bar">${load("gfleet","📥 Nạp file xe về tổ")}${load("ghand","📋 Nạp file giao xe của sếp")}<button id="gx" class="main">Xuất Excel</button></div>
   <p class="hint2">Xe về tổ: ${S.fleetIn?esc(S.fleetIn.file)+" ("+Object.keys(F).length+" xe)":"chưa nạp"}. Giao xe: ${H?esc(H.file)+", ngày "+dmy(H.date):"chưa nạp"}. Xe giao được là xe chưa có tài xế đang làm thủ tục hoặc chờ đăng kiểm. Dò khách theo số khung, không có thì theo biển số.</p>`
-  +"<h3>Khách nhận xe tại Cần Thơ 1</h3>"+(rows.length?tableHtml(["Mức","Khách","Dòng xe","Biển số","Số khung","Trạng thái xe trong tổ","Ký hợp đồng","Tư vấn bán hàng"],tr1):"<p>Chưa có khách. Nạp file giao xe của sếp ở nút trên.</p>")
+  +"<h3>Khách nhận xe tại Cần Thơ 1</h3>"+(shown.length?tableHtml(["Mức","Khách","Dòng xe","Biển số","Trạng thái xe trong tổ","Ký hợp đồng","Tin nhắn",""],tr1):H?`<p><b>Hôm nay không có xe khớp để giao.</b></p>`:"<p>Chưa có khách. Nạp file giao xe của sếp ở nút trên.</p>")
   +"<h3>Xe trong tổ chưa có tài xế</h3>"+(free.length?tableHtml(["Mức","Biển số","Số khung","Dòng xe","Trạng thái","Khách nhận"],tr2):"<p>Chưa có dữ liệu. Nạp file xe về tổ ở nút trên.</p>");
   paint();
   for(const id of["gfleet","ghand"])$("#"+id).onchange=async e=>{const f=e.target.files[0];if(!f)return;say("Đang đọc file...");try{const m=await loadGiao(f);save();render();say(m)}catch(err){say("⚠ "+err.message)}e.target.value=""};
+  const find=vin=>items.find(i=>i.x.vin===vin);
+  $("#view").querySelectorAll("[data-gc]").forEach(b=>b.onclick=async()=>{const i=find(b.dataset.gc);await copy(giaoMsg(i.x,i.c));b.textContent="✔ Đã chép"});
+  $("#view").querySelectorAll("a[data-gz]").forEach(a=>a.addEventListener("click",()=>{const i=find(a.dataset.gz);if(i?.st.lv==="g"){copy(giaoMsg(i.x,i.c));say("Đã chép tin nhắn, sang Zalo anh chỉ cần dán.")}}));
   $("#gx").onclick=()=>download(`giao-xe-rto-${H?.date||"xe"}.xlsx`,[
-    {name:"Khách nhận xe",rows:[["Mức","Khách","SĐT","Dòng xe","Màu","Biển số","Số khung","Trạng thái cấp 1","Trạng thái cấp 2","Trạng thái cấp 3","Ký HĐT 1","Ký HĐT 2","Tư vấn bán hàng"],...items.map(({x,c,st})=>[st.text,x.name,x.phone,x.model,x.color,x.plate||c?.plate||"",x.vin,c?.l1||"",c?.l2||"",c?.l3||"",x.sign1,x.sign2,x.seller])]},
+    {name:"Khách nhận xe",rows:[["Mức","Khách","SĐT","Dòng xe","Màu","Biển số","Số khung","Trạng thái cấp 1","Trạng thái cấp 2","Trạng thái cấp 3","Ký HĐT 1","Ký HĐT 2","Tư vấn bán hàng"],...shown.map(({x,c,st})=>[st.text,x.name,x.phone,x.model,x.color,x.plate||c?.plate||"",x.vin,c?.l1||"",c?.l2||"",c?.l3||"",x.sign1,x.sign2,x.seller])]},
     {name:"Xe chưa có tài xế",rows:[["Mức","Biển số","Số khung","Dòng xe","Trạng thái cấp 2","Trạng thái cấp 3","Khách nhận"],...free.map(({c,st,to})=>[st.text,c.plate,c.vin,c.model,c.l2,c.l3,to?.name||""])]}]);
 }
 

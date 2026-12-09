@@ -582,29 +582,46 @@ Danh sách chấm công nay là ${list.length} tài xế (bỏ ${stopped} ngư�
 }
 let tyF={q:"",st:""};
 function renderType(kind){
-  const T=S.types||{},all=Object.entries(T).filter(([,x])=>x.t===kind),d=S.sel,hasDay=!!(d&&S.days[d]);
+  const T=S.types||{},d=S.sel,hasDay=!!(d&&S.days[d]),isR=kind==="rto";
+  const {today,w}=walletInfo(),wal=w.items||{};
   const loadBtn=`<label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">📂 Nạp file phân loại<input type="file" id="tyfile" accept=".xlsx" hidden></label>`;
   const bind=()=>{const f=$("#tyfile");if(f)f.onchange=async()=>{const file=f.files[0];if(!file)return;say("Đang đọc file...");try{const m=await classifyFile(file);save();render();say(m)}catch(e){say("⚠ "+e.message)}f.value=""}};
-  if(!Object.keys(T).length){$("#view").innerHTML=`<p>Chưa có file phân loại. Chọn file có cột "Loại tài xế" và "SAP ID" (Car / Car Rent to Own).</p><div class="bar">${loadBtn}</div>`;bind();return}
-  const live=x=>x.con==="Hoạt động"&&x.acc==="Hoạt động",inR=([id])=>!!S.roster[id];
+  if(!Object.keys(T).length&&!isR){$("#view").innerHTML=`<p>Chưa có file phân loại. Chọn file có cột "Loại tài xế" và "SAP ID" (Car / Car Rent to Own).</p><div class="bar">${loadBtn}</div>`;bind();return}
+  const all=Object.entries(T).filter(([,x])=>x.t===kind);
+  const extra=isR?Object.keys(wal).filter(id=>S.roster[id]&&!all.some(([i])=>i===id)).map(id=>[id,{t:"rto",ten:S.roster[id].ten,phone:S.phones[id]||"",bks:plateOf(id),team:"",con:"Hoạt động",acc:"Hoạt động",out:1}]):[];
+  const rowsAll=[...all,...extra];
+  const live=x=>x.con==="Hoạt động"&&x.acc==="Hoạt động",inR=([id])=>!!S.roster[id],owe=id=>wal[id]||0;
   const q=key(tyF.q);
-  const show=all.filter(([id,x])=>(!q||key(x.ten+id+x.bks+x.phone).includes(q))&&(!tyF.st||(tyF.st==="live"?live(x):tyF.st==="stop"?!live(x):tyF.st==="out"?!inR([id]):inR([id])))).sort((a,b)=>a[1].ten.localeCompare(b[1].ten,"vi"));
-  const cards=[["",TYPE_NAME[kind],all.length],["g","Đang hoạt động",all.filter(([,x])=>live(x)).length],["y","Ngừng / đang chấm dứt",all.filter(([,x])=>!live(x)).length],["","Có trong danh sách chấm công",all.filter(inR).length],["y","Chưa có trong danh sách chấm công",all.filter(e=>!inR(e)).length]];
+  const show=rowsAll.filter(([id,x])=>(!q||key(x.ten+id+x.bks+x.phone).includes(q))&&(!tyF.st||(tyF.st==="live"?live(x):tyF.st==="stop"?!live(x):tyF.st==="out"?!inR([id]):tyF.st==="neg"?owe(id)>0:inR([id]))))
+    .sort((a,b)=>(isR?owe(b[0])-owe(a[0]):0)||a[1].ten.localeCompare(b[1].ten,"vi"));
+  const negN=rowsAll.filter(([id])=>owe(id)>0).length,negSum=rowsAll.reduce((a,[id])=>a+owe(id),0);
+  const cards=[["",TYPE_NAME[kind],all.length],["g","Đang hoạt động",all.filter(([,x])=>live(x)).length],["y","Ngừng / đang chấm dứt",all.filter(([,x])=>!live(x)).length],["","Có trong danh sách chấm công",all.filter(inR).length],["y","Chưa có trong danh sách chấm công",all.filter(e=>!inR(e)).length],
+    ...(isR?[["r","💳 Đang âm ví",negN],["r","Tổng ví âm",negSum?"-"+money(negSum):"0"]]:[])];
   const rows=show.map(([id,x],i)=>{
-    const j=hasDay&&S.roster[id]?judge(d,id):null;
-    return `<tr><td class="n">${i+1}</td><td>${esc(x.ten)}${contact(id)||(x.phone?`<span class="contact"><a href="tel:${x.phone}">📞 Gọi</a></span>`:"")}</td><td>${esc(id)}</td><td>${esc(x.bks)}</td><td>${esc(x.team)}</td><td>${live(x)?"Hoạt động":`<span class="tag y">${esc(x.con)}${x.acc!==x.con?" / "+esc(x.acc):""}</span>`}</td><td>${S.roster[id]?"Có":'<span class="tag n">Chưa có</span>'}</td>`
-      +(hasDay?`<td class="n">${j&&!j.absent?money(j.ds):""}</td><td>${j?`<span class="tag ${LV_CLASS[j.lv]||j.lv}">${LV[j.lv]}</span>`:""}</td>`:"")+`</tr>`});
-  $("#view").innerHTML=`<div class="cards">${cards.map(c=>`<div class="card ${c[0]}">${c[1]}<b>${c[2]}</b></div>`).join("")}</div>
-  <div class="bar"><input id="tyq" placeholder="Tìm tên, mã, biển số, SĐT" value="${esc(tyF.q)}"><select id="tyst"><option value="">Tất cả</option>${[["live","Đang hoạt động"],["stop","Ngừng / đang chấm dứt"],["in","Có trong DS chấm công"],["out","Chưa có trong DS chấm công"]].map(([k,v])=>`<option value="${k}"${tyF.st===k?" selected":""}>${v}</option>`).join("")}</select>${loadBtn}<button id="tyx" class="main">Xuất Excel danh sách này</button></div>
-  <p class="hint2">Nguồn: ${esc(S.typesFrom||"file phân loại")}.${hasDay?` Doanh thu và mức tính cho ngày ${dmy(d)}.`:""}</p>`
-  +tableHtml(["STT","Họ tên","Mã SAP","Biển số","Tổ xe","Hợp đồng / tài khoản","Trong DS chấm công",...(hasDay?["Doanh thu ngày","Mức"]:[])],rows);
+    const j=!isR&&hasDay&&S.roster[id]?judge(d,id):null,v=owe(id);
+    const ph=contact(id)||(x.phone?`<span class="contact"><a href="tel:${x.phone}">📞 Gọi</a></span>`:"");
+    const tail=isR?`<td class="n">${v?`<b class="bad">-${money(v)}</b>`:""}</td><td class="msg" style="white-space:pre-line">${v?esc(walletMsg(w.day,v)):""}</td><td>${v?`<button data-c="${id}" class="main">📋 Sao chép</button> <button data-x="${id}">Xoá</button> ${MARK}`:""}</td>`
+      :(hasDay?`<td class="n">${j&&!j.absent?money(j.ds):""}</td><td>${j?`<span class="tag ${LV_CLASS[j.lv]||j.lv}">${LV[j.lv]}</span>`:""}</td>`:"");
+    return `<tr${isR&&v?seen(`w|${w.day}|${id}`):""}><td class="n">${i+1}</td><td>${esc(x.ten)}${ph}</td><td>${esc(id)}</td><td>${esc(x.bks)}</td><td>${esc(x.team)}</td><td>${x.out?'<span class="tag n">Ngoài DS Car Rent to Own</span>':live(x)?"Hoạt động":`<span class="tag y">${esc(x.con)}${x.acc!==x.con?" / "+esc(x.acc):""}</span>`}</td><td>${S.roster[id]?"Có":'<span class="tag n">Chưa có</span>'}</td>${tail}</tr>`});
+  const stOpts=[["live","Đang hoạt động"],["stop","Ngừng / đang chấm dứt"],["in","Có trong DS chấm công"],["out","Chưa có trong DS chấm công"],...(isR?[["neg","Đang âm ví"]]:[])];
+  $("#view").innerHTML=`<div class="cards">${cards.map(c=>`<div class="card ${c[0]}">${c[1]}<b>${c[2]}</b></div>`).join("")}</div>`
+  +(isR&&!Object.keys(T).length?`<p>Chưa có file phân loại, chỉ hiện các tài xế có ví âm. Nạp file ở nút bên dưới để có đủ danh sách.</p>`:"")
+  +(isR?walletPanel():"")
+  +`<div class="bar"><input id="tyq" placeholder="Tìm tên, mã, biển số, SĐT" value="${esc(tyF.q)}"><select id="tyst"><option value="">Tất cả</option>${stOpts.map(([k,v])=>`<option value="${k}"${tyF.st===k?" selected":""}>${v}</option>`).join("")}</select>${loadBtn}<button id="tyx" class="main">Xuất Excel danh sách này</button></div>
+  <p class="hint2">Nguồn: ${esc(S.typesFrom||"file phân loại")}.${isR?` Ví âm là số liệu ngày ${dmy(w.day)}.${w.day!==today&&negN?" <b style='color:var(--red)'>Đây là số liệu ngày cũ, anh nhập lại số hôm nay trước khi gửi.</b>":""}`:hasDay?` Doanh thu và mức tính cho ${dmy(d)}.`:""}</p>`
+  +tableHtml(["STT","Họ tên","Mã SAP","Biển số","Tổ xe","Hợp đồng / tài khoản","Trong DS chấm công",...(isR?["Ví âm thực tế","Tin nhắn",""]:hasDay?["Doanh thu ngày","Mức"]:[])],rows);
   bind();
   $("#tyq").oninput=e=>{tyF.q=e.target.value;const p=e.target.selectionStart;render();const i=$("#tyq");i.focus();i.setSelectionRange(p,p)};
   $("#tyst").onchange=e=>{tyF.st=e.target.value;render()};
-  $("#tyx").onclick=()=>download(`${kind==="rto"?"car-rent-to-own":"car"}.xlsx`,[{name:TYPE_NAME[kind],rows:[["STT","Họ tên","Số điện thoại","Mã SAP","Biển số","Tổ xe","Depot","Hợp đồng","Tài khoản","Trong DS chấm công"],
-    ...show.map(([id,x],i)=>[i+1,x.ten,S.phones[id]||x.phone,id,x.bks,x.team,x.depot,x.con,x.acc,S.roster[id]?"Có":"Chưa có"])]}]);
+  $("#tyx").onclick=()=>download(`${isR?"car-rent-to-own":"car"}.xlsx`,[{name:TYPE_NAME[kind],rows:[["STT","Họ tên","Số điện thoại","Mã SAP","Biển số","Tổ xe","Depot","Hợp đồng","Tài khoản","Trong DS chấm công",...(isR?["Ví âm"]:[])],
+    ...show.map(([id,x],i)=>[i+1,x.ten,S.phones[id]||x.phone,id,x.bks,x.team,x.depot||"",x.con,x.acc,S.roster[id]?"Có":"Chưa có",...(isR?[owe(id)?-owe(id):""]:[])])]}]);
+  if(isR){
+    walletBind();
+    $("#view").querySelectorAll("[data-z]").forEach(a=>a.addEventListener("click",()=>{const v=wal[a.dataset.z];if(v){copy(walletMsg(w.day,v));say("Đã chép tin nhắn, sang Zalo anh chỉ cần dán.")}}));
+    $("#view").querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{const items={...w.items};delete items[b.dataset.x];S.wallet={day:w.day,items};save();render()});
+    $("#view").querySelectorAll("[data-c]").forEach(b=>b.onclick=async()=>{await copy(walletMsg(w.day,w.items[b.dataset.c]));b.textContent="✔ Đã chép"});
+  }
 }
-
 /* ---------- bảo dưỡng theo ODO: chu kỳ 15.000 km, cảnh báo từ 14.500 km ---------- */
 const MAINT_INT=15000,MAINT_WARN=14500;
 function myPlates(){
@@ -690,7 +707,7 @@ function renderMaint(){
     ...show.map(x=>[MAINT_LV[x.lv],x.e.plate,x.m?.model||"",x.e.names.join(" / "),x.m?.odo??"",x.m?.date??"",x.m?x.target:"",x.m?x.left:""])]}]);
 }
 
-const TABS={car:"🚖 Car",rto:"🔑 Car Rent to Own",today:"📞 Cần gọi",byCar:"🚕 Doanh thu theo xe",byDriver:"👤 Doanh thu theo tài xế",zalo:"💬 Tin nhắn Zalo",cars:"🚗 Báo cáo xe",maint:"🔧 Bảo dưỡng",loan:"🔁 Giao xe tạm",wallet:"💳 Ví âm RTO",fleet:"🛠 Quản lý xe"};
+const TABS={car:"🚖 Car",rto:"🔑 Car Rent to Own",today:"📞 Cần gọi",byCar:"🚕 Doanh thu theo xe",byDriver:"👤 Doanh thu theo tài xế",zalo:"💬 Tin nhắn Zalo",cars:"🚗 Báo cáo xe",maint:"🔧 Bảo dưỡng",loan:"🔁 Giao xe tạm",fleet:"🛠 Quản lý xe"};
 const LV={r:"Viết tờ trình",y:"Gọi nhắc",b:"Cần xem xét",1:"Thiếu hôm nay",g:"Đạt",o:"Nghỉ",t:"RTO"};
 const LV_CLASS={t:"b",1:"y"};
 const shortOf=L=>L.filter(x=>x.short).sort((a,b)=>(b.warn?.rank||0)-(a.warn?.rank||0)||a.ds-b.ds);
@@ -749,7 +766,6 @@ function render(){
   if(tab==="maint")return renderMaint();
   if(tab==="zalo"&&zaloSub==="maint")return renderZaloMaint();
   if(tab==="cars")return renderCars();
-  if(tab==="wallet")return renderWallet();
   if(tab==="loan")return renderLoans();
   if(!dates.length){$("#view").innerHTML=(tab==="zalo"?zaloSubBar():"")+"<p>Nạp file ở ô 1 rồi ô 2 để xem kết quả.</p>";if(tab==="zalo")zaloSubBind();return}
   ({today:renderToday,byCar:renderVehicle,byDriver:renderDriver,zalo:renderZalo})[tab](S.sel);
@@ -1520,21 +1536,20 @@ async function copy(text){
   try{await navigator.clipboard.writeText(text)}catch(e){const t=document.createElement("textarea");t.value=text;document.body.append(t);t.select();document.execCommand("copy");t.remove()}
 }
 let walletNote="";
-function renderWallet(){
-  if(!Object.keys(S.roster).length){$("#view").innerHTML="<p>Nạp danh sách tài xế ở ô 1 trước.</p>";return}
-  const today=new Date().toLocaleDateString("sv"),w=S.wallet||{day:today,items:{}};
-  const list=Object.entries(w.items).filter(([id])=>S.roster[id]).sort((a,b)=>b[1]-a[1]);
-  const label=id=>`${S.roster[id].ten} - ${plateOf(id)} - ${id}`;
-  const drivers=Object.keys(S.roster).sort((a,b)=>isRto(b)-isRto(a));
-  $("#view").innerHTML=`<p><b>Cách 1:</b> bôi đen bảng ví trên hệ thống công ty, Ctrl+C, rồi dán vào ô dưới. Mỗi tài xế một dòng, số âm có dấu trừ.</p>
+const walletInfo=()=>{const today=new Date().toLocaleDateString("sv");return {today,w:S.wallet||{day:today,items:{}}}};
+const walletDrivers=()=>Object.keys(S.roster).sort((a,b)=>isRto(b)-isRto(a));
+const walletLabel=id=>`${S.roster[id].ten} - ${plateOf(id)} - ${id}`;
+function walletPanel(){
+  const {today,w}=walletInfo(),list=Object.entries(w.items).filter(([id])=>S.roster[id]);
+  return `<details class="panel"${!list.length||w.day!==today?" open":""}><summary><b>💳 Nạp ví âm (${list.length} tài xế âm, số liệu ${dmy(w.day)}, tổng -${money(list.reduce((a,x)=>a+x[1],0))})</b></summary>
+  <p><b>Cách 1:</b> bôi đen bảng ví trên hệ thống công ty, Ctrl+C, rồi dán vào ô dưới. Mỗi tài xế một dòng, số âm có dấu trừ.</p>
   <textarea id="paste" placeholder="Ctrl+V vào đây"></textarea>
-  <div class="bar"><button id="read" class="main">Đọc dữ liệu vừa dán (thay danh sách cũ)</button></div>
-  <div class="bar"><b>Cách 2:</b><input type="search" id="who" list="dl" placeholder="Gõ tên, biển số hoặc mã" size="42"><datalist id="dl">${drivers.map(id=>`<option value="${esc(label(id))}">`).join("")}</datalist><input type="search" id="amt" inputmode="numeric" placeholder="Số tiền âm"><button id="add">Thêm</button></div>
-  <p id="note" style="white-space:pre-line;color:var(--red)">${esc(walletNote)}</p>
-  <div class="bar"><b>${list.length} tài xế âm ví (số liệu ngày ${dmy(w.day)}), tổng -${money(list.reduce((a,x)=>a+x[1],0))}</b>${list.length?'<button id="clear">Xoá danh sách</button>':""}</div>
-  ${w.day!==today&&list.length?'<p style="color:var(--red)"><b>Đây là số liệu ngày cũ. Anh nhập lại số hôm nay trước khi gửi.</b></p>':""}`+
-  tableHtml(["Tài xế","Biển số","Ví âm","Tin nhắn",""],list.map(([id,v])=>`<tr${seen(`w|${w.day}|${id}`)}><td>${esc(S.roster[id].ten)}${isRto(id)?" (RTO)":" (không phải RTO)"}<br><small>${esc(id)}</small></td><td>${esc(plateOf(id))}${contact(id)}</td><td class="n">-${money(v)}</td><td class="msg" style="white-space:pre-line">${esc(walletMsg(w.day,v))}</td><td><button data-c="${id}" class="main">📋 Sao chép</button> <button data-x="${id}">Xoá</button> ${MARK}</td></tr>`));
-  $("#view").querySelectorAll("[data-z]").forEach(a=>a.addEventListener("click",()=>{copy(walletMsg(w.day,w.items[a.dataset.z]));say("Đã chép tin nhắn, sang Zalo anh chỉ cần dán.")}));
+  <div class="bar"><button id="read" class="main">Đọc dữ liệu vừa dán (thay danh sách cũ)</button>${list.length?'<button id="clear">Xoá danh sách</button>':""}</div>
+  <div class="bar"><b>Cách 2:</b><input type="search" id="who" list="dl" placeholder="Gõ tên, biển số hoặc mã" size="42"><datalist id="dl">${walletDrivers().map(id=>`<option value="${esc(walletLabel(id))}">`).join("")}</datalist><input type="search" id="amt" inputmode="numeric" placeholder="Số tiền âm"><button id="add">Thêm</button></div>
+  <p id="note" style="white-space:pre-line;color:var(--red)">${esc(walletNote)}</p></details>`;
+}
+function walletBind(){
+  const {today,w}=walletInfo(),drivers=walletDrivers();
   const commit=items=>{S.wallet={day:today,items};save();render()};
   const current=()=>w.day===today?{...w.items}:{};
   $("#read").onclick=()=>{
@@ -1548,13 +1563,11 @@ function renderWallet(){
     commit(items);
   };
   $("#add").onclick=()=>{
-    const q=$("#who").value.trim(),id=drivers.find(i=>label(i)===q)||findDriver(q),v=Number($("#amt").value.replace(/\D/g,""));
+    const q=$("#who").value.trim(),id=drivers.find(i=>walletLabel(i)===q)||findDriver(q),v=Number($("#amt").value.replace(/\D/g,""));
     if(!id||!v){$("#note").textContent="Chọn đúng một tài xế trong danh sách gợi ý và nhập số tiền.";return}
     walletNote="";commit({...current(),[id]:v});
   };
   if($("#clear"))$("#clear").onclick=()=>{if(confirm("Xoá danh sách ví âm?")){walletNote="";commit({})}};
-  $("#view").querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{const items={...w.items};delete items[b.dataset.x];S.wallet={day:w.day,items};save();render()});
-  $("#view").querySelectorAll("[data-c]").forEach(b=>b.onclick=async()=>{await copy(walletMsg(w.day,w.items[b.dataset.c]));b.textContent="✔ Đã chép"});
 }
 /* ---------- giao xe tạm ---------- */
 const todayIso=()=>new Date().toLocaleDateString("sv");

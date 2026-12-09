@@ -284,7 +284,12 @@ function isoDate(v){
   const m=String(v).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
   return m?`${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`:null;
 }
-const dmy=d=>d.split("-").reverse().join("/");
+const DOW=["Chủ nhật","Thứ 2","Thứ 3","Thứ 4","Thứ 5","Thứ 6","Thứ 7"],DOW_S=["CN","T2","T3","T4","T5","T6","T7"];
+const ISO_D=/^\d{4}-\d{2}-\d{2}$/;
+const dowOf=d=>DOW[new Date(d+"T00:00:00Z").getUTCDay()];
+const dmyPlain=d=>d.split("-").reverse().join("/");
+const dm=d=>d.slice(8)+"/"+d.slice(5,7);
+const dmy=d=>ISO_D.test(d)?`${dowOf(d)}, ${dmyPlain(d)}`:dmyPlain(d);
 const num=v=>Number(v)||0;
 
 /* số điện thoại: nhận cả số bị Excel làm mất số 0 đầu */
@@ -496,7 +501,7 @@ const periodOf=d=>{let[y,m,day]=d.split("-").map(Number);if(day>=26){m++;if(m>12
 /* tuần tính từ Thứ 2 đến Chủ nhật, trả về ngày Thứ 2 */
 const addDays=(d,n)=>new Date(Date.parse(d+"T00:00:00Z")+n*864e5).toISOString().slice(0,10);
 const weekOf=d=>addDays(d,-((new Date(d+"T00:00:00Z").getUTCDay()+6)%7));
-const weekName=w=>`${dmy(w).slice(0,5)} đến ${dmy(addDays(w,6)).slice(0,5)}`;
+const weekName=w=>`${dm(w)} đến ${dm(addDays(w,6))}`;
 function periodRows(p,upTo,of=periodOf){
   const dates=Object.keys(S.days).filter(d=>of(d)===p&&d<=upTo).sort();
   const rows=Object.entries(S.roster).map(([id,x])=>{
@@ -804,7 +809,7 @@ function warnOf(id,upTo){
   if(streak===2)return {lv:"y",rank:2,fails,text:"Gọi nhắc · 2 ngày liền"};
   const bad=w.filter(x=>x.s==="fail");
   if(w.length===3&&(bad.length===1||(bad.length===2&&w[1].s==="ok")))
-    return {lv:"b",rank:1,fails:[],text:"Xem xét ngày "+bad.map(x=>dmy(x.d).slice(0,5)).reverse().join(", ")};
+    return {lv:"b",rank:1,fails:[],text:"Xem xét ngày "+bad.map(x=>dm(x.d)).reverse().join(", ")};
   return null;
 }
 const WARN_KEY={r:"r",y:"y",v:"b"};
@@ -822,7 +827,7 @@ function spanInfo(d){
   const week=span==="week",p=week?weekOf(d):periodOf(d);
   const {dates,rows}=periodRows(p,d,week?weekOf:periodOf);
   const title=week?`Tuần ${weekName(p)}`:`Kỳ tháng ${p.slice(5)}/${p.slice(0,4)} (26 đến 25)`;
-  const head=dates.map(x=>(week?["CN","T2","T3","T4","T5","T6","T7"][new Date(x+"T00:00:00Z").getUTCDay()]+" ":"")+dmy(x).slice(0,5));
+  const head=dates.map(x=>DOW_S[new Date(x+"T00:00:00Z").getUTCDay()]+" "+dm(x));
   return {p,dates,rows,head,title,file:week?"tuan-"+p:p};
 }
 function spanBar({p,dates,title}){
@@ -966,7 +971,7 @@ function driverMsg(d,x){
   const lines=[`Chào anh/chị ${ten}${xe}.`];
   if(w?.rank>1){
     lines.push(`Tính đến ngày ${dmy(d)}, anh/chị đã ${w.fails.length} ngày đi làm liên tiếp chưa đạt doanh số:`);
-    w.fails.slice(0,5).reverse().forEach(f=>lines.push(`- ${dmy(f.d).slice(0,5)}: ${money(f.ds)}đ`));
+    w.fails.slice(0,5).reverse().forEach(f=>lines.push(`- ${DOW_S[new Date(f.d+"T00:00:00Z").getUTCDay()]} ${dm(f.d)}: ${money(f.ds)}đ`));
     lines.push(w.lv==="r"?"Anh/chị vui lòng về viết tờ trình. Có khó khăn gì báo em biết nhé.":"Anh/chị cố gắng ở ngày tới, nếu ngày thứ 3 vẫn chưa đạt sẽ phải viết tờ trình. Cần hỗ trợ gì cứ báo em.");
   }else if(x.short){
     lines.push(x.ds?`Ngày ${dmy(d)} doanh số của anh/chị là ${money(x.ds)}đ, chưa đạt doanh số tối thiểu trong ngày.`:`Ngày ${dmy(d)} em chưa thấy anh/chị có doanh số.`);
@@ -1192,7 +1197,7 @@ function flCars(D,X){
   const draw=()=>{const list=flFilter(D,X),n=fl.page*100;
     $("#flcnt").textContent=`${money(list.length)}/${money(D.cars.length)} xe`;
     $("#fl-list").innerHTML=tableHtml(["Biển số","Model","Đội, tổ","Trạng thái","Tài xế","Km","Đăng kiểm","Bảo hiểm","Giao xe"],list.slice(0,n).map(c=>flRow(c,X.info[c.plate])))+(list.length>n?`<div class="bar"><button id="flmore" class="main">Xem thêm ${Math.min(100,list.length-n)} xe (còn ${money(list.length-n)})</button></div>`:"");
-    $("#flx").onclick=()=>flExport(`doi-xe-${flToday()}.xlsx`,list.map(c=>[...FL_F.map(([k])=>FL_DATES.includes(k)&&c[k]?dmy(c[k]):c[k]??""),X.info[c.plate].ready?"Đủ điều kiện":X.info[c.plate].why.join("; ")]),[...FL_F.map(f=>f[1]),"Giao xe"]);
+    $("#flx").onclick=()=>flExport(`doi-xe-${flToday()}.xlsx`,list.map(c=>[...FL_F.map(([k])=>FL_DATES.includes(k)&&c[k]?dmyPlain(c[k]):c[k]??""),X.info[c.plate].ready?"Đủ điều kiện":X.info[c.plate].why.join("; ")]),[...FL_F.map(f=>f[1]),"Giao xe"]);
   };
   draw();
   $("#fl-list").onclick=e=>{if(e.target.id==="flmore"){fl.page++;draw();return}const tr=e.target.closest("[data-pl]");if(tr)flOpenCar(tr.dataset.pl)};
@@ -1249,7 +1254,7 @@ function flCloseJob(D,j){
   const c=D.cars.find(x=>x.plate===j.plate);
   if(!confirm(`Đóng phiếu ${j.id} (${j.type}, xe ${j.plate})?`))return false;
   if(c&&j.type==="Đăng kiểm"){
-    const v=prompt("Hạn đăng kiểm mới (ngày/tháng/năm). Để trống nếu chưa có:",c.reg?dmy(c.reg):"");
+    const v=prompt("Hạn đăng kiểm mới (ngày/tháng/năm). Để trống nếu chưa có:",c.reg?dmyPlain(c.reg):"");
     if(v===null)return false;
     if(v.trim()){const d=flDate(v);if(!d){say("Ngày không đúng, phiếu chưa đóng.");return false}c.reg=d}
   }
@@ -1283,7 +1288,7 @@ function flJobs(D,X){
   draw();
   $("#jq").oninput=e=>{fl.jq=e.target.value;fl.jpage=1;draw()};
   $("#fb").querySelectorAll("select[data-f]").forEach(s=>s.onchange=()=>{fl[s.dataset.f]=s.value;fl.jpage=1;draw()});
-  $("#jx").onclick=()=>flExport(`phieu-sua-chua-${flToday()}.xlsx`,shown.map(j=>FL_JF.map(([k])=>["opened","due","closed"].includes(k)&&j[k]?dmy(j[k]):j[k]??"")),FL_JF.map(f=>f[1]));
+  $("#jx").onclick=()=>flExport(`phieu-sua-chua-${flToday()}.xlsx`,shown.map(j=>FL_JF.map(([k])=>["opened","due","closed"].includes(k)&&j[k]?dmyPlain(j[k]):j[k]??"")),FL_JF.map(f=>f[1]));
   $("#jadd").onclick=()=>{
     const plate=$("#jp").value.trim().toUpperCase(),c=D.cars.find(x=>x.plate===plate);
     if(!c){say("Biển số "+(plate||"(trống)")+" chưa có trong danh sách xe. Thêm xe trước ở tab Danh sách xe.");return}
@@ -1295,8 +1300,7 @@ function flJobs(D,X){
 }
 
 /* ---------- việc hôm nay ---------- */
-const FL_DOW=["Chủ nhật","Thứ 2","Thứ 3","Thứ 4","Thứ 5","Thứ 6","Thứ 7"];
-const flLong=d=>`${FL_DOW[new Date(d+"T00:00:00Z").getUTCDay()]} ${dmy(d)}`;
+const flLong=d=>dmy(d);
 const flAddDays=(d,n)=>{const x=new Date(d+"T00:00:00Z");x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
 const flTo=o=>()=>{fl={...fl,...o};renderFleet();scrollTo(0,0)};
 function flTodayLines(D,X){
@@ -1360,7 +1364,7 @@ function flAppt(D,X){
   draw();
   $("#aq").oninput=e=>{fl.aq=e.target.value;draw()};
   $("#fb").querySelectorAll("select[data-f]").forEach(s=>s.onchange=()=>{fl[s.dataset.f]=s.value;draw()});
-  $("#ax").onclick=()=>flExport(`lich-hen-${t}.xlsx`,shown.map(a=>FL_AF.map(([k])=>k==="date"&&a[k]?dmy(a[k]):a[k]??"")),FL_AF.map(f=>f[1]));
+  $("#ax").onclick=()=>flExport(`lich-hen-${t}.xlsx`,shown.map(a=>FL_AF.map(([k])=>k==="date"&&a[k]?dmyPlain(a[k]):a[k]??"")),FL_AF.map(f=>f[1]));
   $("#aadd").onclick=()=>{
     const plate=$("#ap").value.trim().toUpperCase();
     if(!carOf(plate)){say("Biển số "+(plate||"(trống)")+" chưa có trong danh sách xe.");return}
@@ -1408,13 +1412,13 @@ function flCost(D,X){
   $("#fb").onclick=e=>{const m=e.target.closest("[data-m]"),p=e.target.closest("tr[data-pl]");if(m){fl.cm=fl.cm===m.dataset.m?"":m.dataset.m;renderFleet()}else if(p)flOpenCar(p.dataset.pl)};
   flWireJobs(D);
   $("#cx").onclick=()=>download(`chi-phi-sua-chua-${flToday()}.xlsx`,[{name:"Theo tháng",rows:[head.slice(0,-1),...[...ms].reverse().map(m=>[m,...FL_JOB.map(x=>by[m].t[x]),by[m].tot,by[m].n])]},
-    {name:"Chi tiết phiếu",rows:[FL_JF.map(f=>f[1]),...jobs.map(j=>FL_JF.map(([k])=>["opened","due","closed"].includes(k)&&j[k]?dmy(j[k]):j[k]??""))]}]);
+    {name:"Chi tiết phiếu",rows:[FL_JF.map(f=>f[1]),...jobs.map(j=>FL_JF.map(([k])=>["opened","due","closed"].includes(k)&&j[k]?dmyPlain(j[k]):j[k]??""))]}]);
 }
 
 /* nạp, xuất, sao lưu đội xe bằng Excel */
-const flSheets=D=>[{name:"Đội xe 1500",rows:[FL_F.map(f=>f[1]),...D.cars.map(c=>FL_F.map(([k])=>FL_DATES.includes(k)&&c[k]?dmy(c[k]):c[k]??""))]},
-  {name:"Phiếu sửa chữa",rows:[FL_JF.map(f=>f[1]),...D.jobs.map(j=>FL_JF.map(([k])=>["opened","due","closed"].includes(k)&&j[k]?dmy(j[k]):j[k]??""))]},
-  {name:"Lịch hẹn",rows:[FL_AF.map(f=>f[1]),...(D.appts||[]).map(a=>FL_AF.map(([k])=>k==="date"&&a[k]?dmy(a[k]):a[k]??""))]}];
+const flSheets=D=>[{name:"Đội xe 1500",rows:[FL_F.map(f=>f[1]),...D.cars.map(c=>FL_F.map(([k])=>FL_DATES.includes(k)&&c[k]?dmyPlain(c[k]):c[k]??""))]},
+  {name:"Phiếu sửa chữa",rows:[FL_JF.map(f=>f[1]),...D.jobs.map(j=>FL_JF.map(([k])=>["opened","due","closed"].includes(k)&&j[k]?dmyPlain(j[k]):j[k]??""))]},
+  {name:"Lịch hẹn",rows:[FL_AF.map(f=>f[1]),...(D.appts||[]).map(a=>FL_AF.map(([k])=>k==="date"&&a[k]?dmyPlain(a[k]):a[k]??""))]}];
 async function flFromBook(b){
   const rowsOf=async n=>(await b.rows(n)).map(r=>Array.from(r||[],v=>v??""));
   const idx=(head,AL)=>Object.fromEntries(Object.keys(AL).map(f=>[f,head.findIndex(c=>AL[f].some(a=>key(a)===key(c)))]));
@@ -1609,7 +1613,7 @@ function renderLoans(){
     if(confirm(`${l.temp} đã trả xe ${l.plate} hôm nay?`)){l.back=todayIso();redo()}});
   $("#view").querySelectorAll("[data-ld]").forEach(b=>b.onclick=()=>{const l=byN(b.dataset.ld);if(confirm(`Xoá hẳn dòng giao xe ${l.plate} cho ${l.temp}?`)){S.loans=S.loans.filter(o=>o!==l);redo()}});
   $("#lx").onclick=()=>download(`giao-xe-tam-${todayIso()}.xlsx`,[{name:"Giao xe tạm",rows:[["Tình trạng","Biển số","Chủ xe","Người nhận","Số điện thoại","Từ ngày","Hẹn trả","Đã trả ngày","Lý do"],
-    ...S.loans.map(l=>[LOAN[loanState(l)][1],l.plate,l.owner,l.temp,l.phone,dmy(l.from),l.to?dmy(l.to):"",l.back?dmy(l.back):"",l.why])]}]);
+    ...S.loans.map(l=>[LOAN[loanState(l)][1],l.plate,l.owner,l.temp,l.phone,dmyPlain(l.from),l.to?dmyPlain(l.to):"",l.back?dmyPlain(l.back):"",l.why])]}]);
 }
 
 let carSheet=0,carF={q:""};

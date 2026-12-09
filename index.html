@@ -142,6 +142,10 @@ button:active,.contact a:active{transform:scale(.97)}
 .demo{background:#fff3d1;padding:10px 14px;border-radius:12px;margin:0 0 10px}
 .panel{background:#fff;border-radius:14px;padding:14px;margin:0 0 12px;box-shadow:0 2px 8px #0d5c6312}.panel h3,#view>h3,#fb>h3{margin:4px 0 8px}
 .form select{font:inherit;color:#16323a;padding:8px 10px;border-radius:9px;border:1px solid var(--line);width:100%;min-width:0;background:#fff}
+button.mini{padding:2px 8px;font-size:12px;border-radius:8px;margin-left:6px}
+.modal{position:fixed;inset:0;background:#0d3b4066;z-index:50;overflow:auto;padding:16px}
+.modal-in{background:#fff;border-radius:16px;max-width:1100px;margin:0 auto;padding:16px 18px;box-shadow:0 10px 40px #0d3b4066}
+.modal .box{max-height:none}.modal tr.off td{background:#f4f6f6;color:#7a8b8e}
 tr.click{cursor:pointer}tr.click:hover td{background:#f1fafa}.bad{color:#c0392b;font-weight:700}.warn{color:#b9770e;font-weight:700}
 .temp{display:block;color:#2f5fb3;font-weight:700;padding:0 8px}
 @media(max-width:760px){.form{grid-template-columns:1fr}.form input{font-size:16px}}
@@ -707,7 +711,7 @@ function renderMaint(){
     ...show.map(x=>[MAINT_LV[x.lv],x.e.plate,x.m?.model||"",x.e.names.join(" / "),x.m?.odo??"",x.m?.date??"",x.m?x.target:"",x.m?x.left:""])]}]);
 }
 
-const TABS={car:"🚖 Car",rto:"🔑 Car Rent to Own",today:"📞 Cần gọi",byCar:"🚕 Doanh thu theo xe",byDriver:"👤 Doanh thu theo tài xế",zalo:"💬 Tin nhắn Zalo",cars:"🚗 Báo cáo xe",maint:"🔧 Bảo dưỡng",loan:"🔁 Giao xe tạm",fleet:"🛠 Quản lý xe"};
+const TABS={car:"🚖 Car",rto:"🔑 Car Rent to Own",today:"📞 Cần gọi",byCar:"🚕 Doanh thu theo xe",byDriver:"👤 Doanh thu theo tài xế",zalo:"💬 Tin nhắn Zalo",cars:"🚗 Báo cáo xe",maint:"🔧 Bảo dưỡng",fleet:"🛠 Quản lý xe"};
 const LV={r:"Viết tờ trình",y:"Gọi nhắc",b:"Cần xem xét",1:"Thiếu hôm nay",g:"Đạt",o:"Nghỉ",t:"RTO"};
 const LV_CLASS={t:"b",1:"y"};
 const shortOf=L=>L.filter(x=>x.short).sort((a,b)=>(b.warn?.rank||0)-(a.warn?.rank||0)||a.ds-b.ds);
@@ -766,7 +770,6 @@ function render(){
   if(tab==="maint")return renderMaint();
   if(tab==="zalo"&&zaloSub==="maint")return renderZaloMaint();
   if(tab==="cars")return renderCars();
-  if(tab==="loan")return renderLoans();
   if(!dates.length){$("#view").innerHTML=(tab==="zalo"?zaloSubBar():"")+"<p>Nạp file ở ô 1 rồi ô 2 để xem kết quả.</p>";if(tab==="zalo")zaloSubBind();return}
   ({today:renderToday,byCar:renderVehicle,byDriver:renderDriver,zalo:renderZalo})[tab](S.sel);
 }
@@ -868,6 +871,44 @@ function gridTable(el,head,rows,fixed,nameCol){
   box.insertAdjacentHTML("beforebegin",`<style>${css}</style>`);
   if(pos){box.scrollLeft=pos[0];box.scrollTop=pos[1]}else box.scrollLeft=box.scrollWidth;
 }
+/* ---------- chi tiết một tài xế theo từng ngày (để đối chất) ---------- */
+function driverDetail(id){
+  const r=S.roster[id];if(!r)return;
+  const rto=isRto(id),days=Object.keys(S.days).sort(),regKey=key(r.bks||"");
+  const rows=days.map(day=>{
+    const x=S.days[day][id],st=dayState(day,id);
+    if(!x)return {day,none:true};
+    const need=rto?0:quota(day,x)*passK(),other=!!x.bks&&key(x.bks)!==regKey;
+    return {day,x,st,need,other,tier:isHoliday(day)?"Lễ":isHigh(day)?"Mốc 2":"Mốc 1",note:[x.ma,x.mh].filter(v=>v&&String(v).trim()).join(" / ")};
+  });
+  const have=rows.filter(v=>!v.none),ran=have.filter(v=>v.x.ds>0),total=have.reduce((a,v)=>a+num(v.x.ds),0);
+  const okN=have.filter(v=>v.st==="ok").length,failN=have.filter(v=>v.st==="fail").length,offN=have.filter(v=>v.st==="off").length;
+  const plates=[...new Set(ran.map(v=>v.x.bks).filter(Boolean))];
+  const w=warnOf(id,days.at(-1));
+  const weeks={};
+  for(const v of have){const k=weekOf(v.day);const o=weeks[k]??={total:0,ran:0,ok:0,fail:0};o.total+=num(v.x.ds);if(v.x.ds>0)o.ran++;if(v.st==="ok")o.ok++;if(v.st==="fail")o.fail++}
+  const resText=v=>v.none?"Không có trong file":rto?"RTO (không khoán)":v.st==="off"?"Nghỉ":v.st==="fail"?"Không đạt":v.st==="ok"?"Đạt":"";
+  const body=[...rows].reverse().map(v=>{
+    if(v.none)return `<tr class="off"><td>${dmy(v.day)}</td><td colspan="9">Không có trong file công ngày này</td></tr>`;
+    const x=v.x,diff=rto||v.st==="off"?"":num(x.ds)-v.need;
+    return `<tr><td>${dmy(v.day)}</td><td>${esc(x.bks||"")}${v.other?' <span class="tag y">xe khác</span>':""}</td><td>${v.st==="off"?"":v.tier}</td><td class="n">${rto||v.st==="off"?"":money(v.need)}</td><td class="n"><b>${money(num(x.ds))}</b></td><td class="n ${diff<0?"bad":""}">${diff===""?"":(diff>0?"+":"")+money(diff)}</td><td><span class="tag ${v.st==="fail"?"r":v.st==="ok"?"g":"n"}">${resText(v)}</span></td><td class="n">${num(x.cuoc)}</td><td>${esc(x.online||"")}</td><td class="n">${num(x.cong)}</td><td class="n">${x.ar===""||x.ar==null?"":num(x.ar)}</td><td class="n">${x.cr===""||x.cr==null?"":num(x.cr)}</td><td>${esc(v.note)}</td></tr>`}).join("");
+  const wk=Object.entries(weeks).sort().reverse().map(([k,o])=>`<tr><td>${weekName(k)}</td><td class="n"><b>${money(o.total)}</b></td><td class="n">${o.ran}</td><td class="n">${o.ok}</td><td class="n">${o.fail}</td></tr>`).join("");
+  const box=document.createElement("div");box.className="modal";box.id="dd";
+  box.innerHTML=`<div class="modal-in"><div class="bar"><h3 style="margin:0;flex:1">Chi tiết tài xế ${esc(r.ten)}</h3><button id="ddx" class="main">Xuất Excel</button><button id="ddc">Đóng</button></div>
+  <p><b>Mã:</b> ${esc(id)} · <b>Biển số đăng ký:</b> ${esc(r.bks||"chưa có")} · <b>SĐT:</b> ${esc(S.phones[id]||"chưa có")} ${contact(id)} · <b>Loại:</b> ${rto?"Car Rent to Own (RTO)":"Car"}${w?` · <span class="tag ${w.lv}">${esc(w.text)}</span>`:""}</p>
+  <div class="cards"><div class="card">Số ngày có dữ liệu<b>${have.length}</b></div><div class="card">Số ngày có doanh số<b>${ran.length}</b></div><div class="card">Tổng doanh số<b>${money(total)}</b></div><div class="card">Bình quân/ngày chạy<b>${money(ran.length?total/ran.length:0)}</b></div>${rto?"":`<div class="card g">Ngày đạt<b>${okN}</b></div><div class="card r">Ngày không đạt<b>${failN}</b></div>`}<div class="card">Ngày nghỉ<b>${offN}</b></div><div class="card">Xe đã chạy<b>${plates.length}</b></div></div>
+  <p class="hint2">Xe đã chạy: ${esc(plates.join(", ")||"chưa có")}. Dữ liệu từ ${days.length?dmy(days[0])+" đến "+dmy(days.at(-1)):"chưa có"}. Mức đạt ngày = ${Math.round((S.pass??0.5)*100)}% mức khoán × hệ số ${S.k}.</p>
+  <h4>Theo tuần (Thứ 2 đến Chủ nhật)</h4><div class="box"><table><tr><th>Tuần</th><th>Tổng doanh số</th><th>Ngày chạy</th><th>Ngày đạt</th><th>Ngày không đạt</th></tr>${wk}</table></div>
+  <h4>Chi tiết từng ngày (ngày mới nhất ở trên)</h4><div class="box"><table><tr><th>Ngày</th><th>Xe chạy</th><th>Mốc</th><th>Mức đạt</th><th>Doanh số</th><th>Chênh mức</th><th>Kết quả</th><th>Cuốc</th><th>Online</th><th>Công</th><th>AR</th><th>CR</th><th>Ghi chú</th></tr>${body}</table></div></div>`;
+  document.getElementById("dd")?.remove();document.body.append(box);document.body.style.overflow="hidden";
+  const close=()=>{box.remove();document.body.style.overflow=""};
+  $("#ddc").onclick=close;box.onclick=e=>{if(e.target===box)close()};
+  $("#ddx").onclick=()=>download(`chi-tiet-${key(r.ten)}.xlsx`,[
+    {name:"Tổng hợp",rows:[["Họ tên",r.ten],["Mã",id],["Biển số đăng ký",r.bks||""],["Số điện thoại",S.phones[id]||""],["Loại",rto?"Car Rent to Own":"Car"],["Số ngày có doanh số",ran.length],["Tổng doanh số",total],["Ngày đạt",okN],["Ngày không đạt",failN],["Ngày nghỉ",offN],[],["Tuần","Tổng doanh số","Ngày chạy","Ngày đạt","Ngày không đạt"],...Object.entries(weeks).sort().map(([k,o])=>[weekName(k),o.total,o.ran,o.ok,o.fail])]},
+    {name:"Theo ngày",rows:[["Ngày","Thứ","Xe chạy","Xe khác biển số đăng ký","Mốc","Mức đạt","Doanh số","Chênh mức","Kết quả","Cuốc","Online","Công","AR","CR","Ghi chú"],
+      ...rows.map(v=>v.none?[dmyPlain(v.day),dowOf(v.day),"","","","","","","Không có trong file"]:[dmyPlain(v.day),dowOf(v.day),v.x.bks||"",v.other?"Có":"",v.tier,rto||v.st==="off"?"":Math.round(v.need),num(v.x.ds),rto||v.st==="off"?"":Math.round(num(v.x.ds)-v.need),resText(v),num(v.x.cuoc),v.x.online||"",num(v.x.cong),v.x.ar??"",v.x.cr??"",v.note])]}]);
+}
+
 function renderDriver(d){
   const info=spanInfo(d),{dates,rows}=info;
   rows.forEach(r=>r.warn=warnOf(r.id,d));
@@ -887,9 +928,10 @@ function renderDriver(d){
   const draw=()=>{
     list=periodFilter(rows);
     $("#pcnt").textContent=`Đang hiện ${list.length}/${rows.length} tài xế · Tổng ${money(list.reduce((a,r)=>a+r.total,0))}đ`;
-    gridTable($("#plist"),head,list.map(r=>`<tr${r.warn?.rank>1?seen(dKey(r.id)):""}><td>${esc(r.id)}</td><td class="name"><b>${esc(r.ten)}</b>${r.warn?`<span class="tag ${r.warn.lv}">${r.warn.text}</span>`:""}${r.warn&&r.warn.rank>1?contact(r.id)+MARK:""}</td><td>${esc(r.bks||"")}</td><td class="n">${money(r.total)}</td><td class="n">${r.ca}</td><td class="n">${money(r.avg)}</td><td class="n">${r.cong}</td><td class="n">${r.miss}</td>${dates.map(x=>cell(r,x)).join("")}</tr>`),8,1);
+    gridTable($("#plist"),head,list.map(r=>`<tr${r.warn?.rank>1?seen(dKey(r.id)):""}><td>${esc(r.id)}</td><td class="name"><b>${esc(r.ten)}</b> <button type="button" class="mini" data-dd="${esc(r.id)}">🔍 Chi tiết</button>${r.warn?`<span class="tag ${r.warn.lv}">${r.warn.text}</span>`:""}${r.warn&&r.warn.rank>1?contact(r.id)+MARK:""}</td><td>${esc(r.bks||"")}</td><td class="n">${money(r.total)}</td><td class="n">${r.ca}</td><td class="n">${money(r.avg)}</td><td class="n">${r.cong}</td><td class="n">${r.miss}</td>${dates.map(x=>cell(r,x)).join("")}</tr>`),8,1);
   };
   draw();spanBind();
+  $("#plist").addEventListener("click",e=>{const b=e.target.closest("[data-dd]");if(b)driverDetail(b.dataset.dd)});
   $("#pq").oninput=e=>{perF.q=e.target.value;draw()};
   $("#view").querySelectorAll("[data-pf]").forEach(e=>e.onchange=()=>{perF[e.dataset.pf]=e.value;render()});
   $("#view").querySelectorAll("[data-w]").forEach(e=>e.onclick=()=>{perF.show=perF.show===e.dataset.w?"":e.dataset.w;render()});

@@ -714,9 +714,9 @@ function paint(){
     put(el,left?`⚠ <b>Còn ${left}/${total} tài xế thiếu doanh thu ngày ${dmy(d)} chưa liên hệ</b> (${dayKind(d)}).`
       :total?`✔ Đã liên hệ đủ ${total} tài xế thiếu doanh thu ngày ${dmy(d)}.`:`✔ Ngày ${dmy(d)} không có tài xế nào thiếu doanh thu.`);
   });
-  badge("zalo",left);
-  const M=S.maint||{};
-  badge("maint",Object.entries(M).filter(([k,m])=>maintOf(m).lv!=="g"&&isNew(`m|${k}|${m.done}`)).length);
+  const M=S.maint||{},mleft=Object.entries(M).filter(([k,m])=>maintOf(m).lv!=="g"&&isNew(`m|${k}|${m.done}`)).length;
+  badge("zalo",left+mleft);
+  badge("maint",mleft);
 }
 function badge(tabKey,n){
   const btn=$(`#tabs [data-t="${tabKey}"]`);if(!btn)return;
@@ -732,7 +732,7 @@ function render(){
   $("#s-data").textContent=dates.length?`${dates.length} ngày, mới nhất ${dmy(dates.at(-1))}`:"Chọn hoặc kéo file công của công ty";
   $("#k").value=S.k;$("#pass").value=Math.round((S.pass??0.5)*100);$("#hol").value=S.holidays??HOLIDAYS;
   $("#tabs").innerHTML=Object.entries(TABS).map(([k,v])=>`<button data-t="${k}" class="${k===tab?"on":""}"><i>${v.split(" ")[0]}</i> ${v.slice(v.indexOf(" ")+1)}</button>`).join("");
-  $("#daybar").innerHTML=dates.length&&["car","rto","today","byCar","byDriver","zalo"].includes(tab)?`<select id="day">${[...dates].reverse().map(d=>`<option value="${d}">Ngày ${dmy(d)}</option>`).join("")}</select>`:"";
+  $("#daybar").innerHTML=dates.length&&["car","rto","today","byCar","byDriver","zalo"].includes(tab)&&!(tab==="zalo"&&zaloSub==="maint")?`<select id="day">${[...dates].reverse().map(d=>`<option value="${d}">Ngày ${dmy(d)}</option>`).join("")}</select>`:"";
   $("#iosum").textContent="📁 Nạp file và sao lưu"+(dates.length?` · số liệu đến ${dmy(dates.at(-1))}`:"");
   $("#tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;render();scrollTo(0,0)});
   if(!dates.includes(S.sel))S.sel=dates.at(-1);
@@ -742,10 +742,11 @@ function render(){
   if(tab==="car"||tab==="rto")return renderType(tab);
   if(tab==="fleet")return renderFleet();
   if(tab==="maint")return renderMaint();
+  if(tab==="zalo"&&zaloSub==="maint")return renderZaloMaint();
   if(tab==="cars")return renderCars();
   if(tab==="wallet")return renderWallet();
   if(tab==="loan")return renderLoans();
-  if(!dates.length){$("#view").innerHTML="<p>Nạp file ở ô 1 rồi ô 2 để xem kết quả.</p>";return}
+  if(!dates.length){$("#view").innerHTML=(tab==="zalo"?zaloSubBar():"")+"<p>Nạp file ở ô 1 rồi ô 2 để xem kết quả.</p>";if(tab==="zalo")zaloSubBind();return}
   ({today:renderToday,byCar:renderVehicle,byDriver:renderDriver,zalo:renderZalo})[tab](S.sel);
 }
 const tableHtml=(head,rows)=>`<div class="box"><table><tr>${head.map(h=>`<th>${h}</th>`).join("")}</tr>${rows.join("")}</table></div>`;
@@ -933,15 +934,42 @@ function renderVehicle(d){
     {name:"Chi tiết người chạy",rows:[["Biển số","Ngày","Người chạy","Doanh số","Cuốc","Online","Công","Ghi chú"],
       ...list.flatMap(c=>dates.flatMap(x=>(c.by[x]||[]).map(r=>[c.plate,dmy(x),r.ten,r.ds,r.cuoc,r.online,r.cong,r.out?"Ngoài danh sách":""])))]}]);
 }
+/* ---------- tin nhắn Zalo: 2 mục nhỏ (doanh số, bảo dưỡng) ---------- */
+let zaloSub="rev";
+const zaloSubBar=()=>{
+  const M=S.maint||{},n=Object.entries(M).filter(([k,m])=>maintOf(m).lv!=="g"&&isNew(`m|${k}|${m.done}`)).length;
+  return `<div class="bar" id="zsub"><button data-zs="rev" class="${zaloSub==="rev"?"on":""}">💬 Nhắc doanh số</button><button data-zs="maint" class="${zaloSub==="maint"?"on":""}">🔧 Nhắc bảo dưỡng${n?` (${n})`:""}</button></div>`;
+};
+const zaloSubBind=()=>document.querySelectorAll("#zsub [data-zs]").forEach(b=>b.onclick=()=>{zaloSub=b.dataset.zs;render()});
+function maintMsg(e,m){
+  const o=maintOf(m),ten=e.names[0]||"";
+  return [`Chào anh/chị ${ten}${ten?" ":""}(xe ${e.plate}).`,
+    o.left<=0?`Xe ${e.plate} hiện đã chạy ${money(m.odo)} km, đã quá mốc bảo dưỡng ${money(o.target)} km là ${money(-o.left)} km.`
+      :`Xe ${e.plate} hiện đã chạy ${money(m.odo)} km, còn ${money(o.left)} km nữa là đến mốc bảo dưỡng ${money(o.target)} km.`,
+    "Anh/chị vui lòng sắp xếp đưa xe đi bảo dưỡng sớm và báo em biết ngày đi nhé. Cần hỗ trợ hay hẹn lịch gì cứ nhắn em."].join("\n");
+}
+function renderZaloMaint(){
+  const mine=myPlates(),M=S.maint||{};
+  const L=[...mine.entries()].filter(([k])=>M[k]&&maintOf(M[k]).lv!=="g").map(([k,e])=>({k,e,m:M[k],...maintOf(M[k])})).sort((a,b)=>a.left-b.left);
+  const rows=L.map(x=>{const id=x.e.ids[0];
+    return `<tr data-mk="${x.k}"${seen(`m|${x.k}|${x.m.done}`)}><td><span class="tag ${x.lv}">${MAINT_LV[x.lv]}</span>${MARK}</td><td>${esc(x.e.plate)}<br><small>${x.left<=0?"quá "+money(-x.left):"còn "+money(x.left)} km</small></td><td>${esc(x.e.names.join(" / "))}</td><td>${id?esc(S.phones[id]||""):""}${id?contact(id):""}</td><td class="msg" style="white-space:pre-line">${esc(maintMsg(x.e,x.m))}</td><td><button data-mc="${x.k}" class="main">📋 Sao chép</button></td></tr>`}).join("");
+  $("#view").innerHTML=zaloSubBar()+`<div class="bar"><span>Xe đã chạy từ ${money(MAINT_WARN)} km kể từ mốc bảo dưỡng trước (còn dưới ${money(MAINT_INT-MAINT_WARN)} km) hoặc đã quá mốc. Tin nhắn soạn sẵn theo ODO mới nhất.</span></div>`
+    +(L.length?tableHtml(["Mức","Xe","Tài xế","Số điện thoại","Tin nhắn",""],[rows]):"<p>Hiện chưa có xe nào gần đến hạn bảo dưỡng. Nạp ODO ở tab Bảo dưỡng để app tự báo.</p>");
+  zaloSubBind();paint();
+  const msgOf=k=>maintMsg(mine.get(k),M[k]);
+  $("#view").querySelectorAll("[data-mc]").forEach(b=>b.onclick=async()=>{await copy(msgOf(b.dataset.mc));b.textContent="✔ Đã chép"});
+  $("#view").querySelectorAll("a[data-z]").forEach(a=>a.addEventListener("click",()=>{const k=a.closest("tr")?.dataset.mk;if(k){copy(msgOf(k));say("Đã chép tin nhắn, sang Zalo anh chỉ cần dán.")}}));
+}
+
 function driverMsg(d,x){
   const ten=S.roster[x.id].ten,xe=x.bks?` (xe ${x.bks})`:"",w=x.warn;
   const lines=[`Chào anh/chị ${ten}${xe}.`];
   if(w?.rank>1){
     lines.push(`Tính đến ngày ${dmy(d)}, anh/chị đã ${w.fails.length} ngày đi làm liên tiếp chưa đạt doanh số:`);
-    w.fails.slice(0,5).reverse().forEach(f=>lines.push(`- ${dmy(f.d).slice(0,5)}: ${money(f.ds)}đ (cần ${money(f.need)}đ)`));
+    w.fails.slice(0,5).reverse().forEach(f=>lines.push(`- ${dmy(f.d).slice(0,5)}: ${money(f.ds)}đ`));
     lines.push(w.lv==="r"?"Anh/chị vui lòng về viết tờ trình. Có khó khăn gì báo em biết nhé.":"Anh/chị cố gắng ở ngày tới, nếu ngày thứ 3 vẫn chưa đạt sẽ phải viết tờ trình. Cần hỗ trợ gì cứ báo em.");
   }else if(x.short){
-    lines.push(x.ds?`Ngày ${dmy(d)} doanh số của anh/chị là ${money(x.ds)}đ, còn thiếu ${money(x.need-x.ds)}đ so với mức ngày ${money(x.need)}đ.`:`Ngày ${dmy(d)} em chưa thấy anh/chị có doanh số (mức ngày ${money(x.need)}đ).`);
+    lines.push(x.ds?`Ngày ${dmy(d)} doanh số của anh/chị là ${money(x.ds)}đ, chưa đạt doanh số tối thiểu trong ngày.`:`Ngày ${dmy(d)} em chưa thấy anh/chị có doanh số.`);
     lines.push("Anh/chị gặp khó khăn gì báo em biết ngay, mình cố gắng bù thêm nhé.");
   }else lines.push(`Ngày ${dmy(d)} doanh số của anh/chị là ${money(x.ds)}đ.`);
   return lines.join("\n");
@@ -949,6 +977,7 @@ function driverMsg(d,x){
 let zaloMode="one",zaloLv="short";
 const sent=new Set();
 function renderZalo(d){
+  if(zaloSub==='maint')return renderZaloMaint();
   const L=todayList(d),name=x=>S.roster[x.id].ten+(x.bks?` (${x.bks})`:"");
   const P=L.filter(x=>!x.absent),call=shortOf(L),top=[...P].sort((a,b)=>b.ds-a.ds).slice(0,10),run=P.filter(x=>x.ds>0);
   const texts={
@@ -970,6 +999,7 @@ function renderZalo(d){
     $("#cp").onclick=async()=>{await copy($("#t").value);say("Đã sao chép, anh dán vào Zalo.")};
   }
   $("#view").querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{zaloMode=b.dataset.m;render()});
+  $("#view").insertAdjacentHTML("afterbegin",zaloSubBar());zaloSubBind();
 }
 $("#view").addEventListener("click",e=>{
   if(e.target.closest("input,select,textarea,button,a,label"))return;

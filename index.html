@@ -203,9 +203,10 @@ tr.new .mark{border-color:#e5a100;color:#8a5a00}
 <div id="msg"></div>
 <div class="layout"><nav id="tabs"></nav><div id="content"><div class="bar" id="daybar"></div><div id="view"></div></div></div>
 <details><summary><b>Cách app đang chấm (anh kiểm tra và sửa)</b></summary>
-<p>Mức khoán: Mini 500.000; Premium 700.000 / 800.000; xe còn lại 680.000 / 760.000. Mốc 1: Thứ 2 đến Thứ 5. Mốc 2: Thứ 6, 7, Chủ nhật, Lễ Tết. Mùa thấp điểm nhân hệ số 0,85. <b>RTO không áp khoán, chỉ theo dõi ví âm. Chưa tính riêng tài xế mới, thử việc, tái tuyển.</b></p>
+<p>Mức khoán: Mini 500.000; Premium 700.000 / 800.000; xe còn lại 680.000 / 760.000. Mốc 1: Thứ 2 đến Thứ 5. Mốc 2: Thứ 6, 7, Chủ nhật, Lễ Tết. Mùa thấp điểm nhân hệ số 0,85. Tài xế được tính đạt ngày khi doanh thu từ 50% mức đó trở lên (chỉnh ở ô Mức đạt trong ngày). <b>RTO không áp khoán, chỉ theo dõi ví âm. Chưa tính riêng tài xế mới, thử việc, tái tuyển.</b></p>
 <p>Ngày Lễ Tết (cách nhau dấu phẩy)<br><textarea id="hol" style="height:60px"></textarea></p>
 <p>Hệ số khoán <input type="number" id="k" step="0.05" min="0.5" max="1"></p>
+<p>Mức đạt trong ngày (% của mức khoán sau hệ số) <input type="number" id="pass" step="5" min="10" max="100"></p>
 <p><b>Cảnh báo (tab Cần gọi, Doanh thu theo tài xế, Tin nhắn Zalo)</b> xét doanh số so với mức cần đạt trên các ngày đi làm, bỏ qua ngày nghỉ và đào tạo:<br>
 🔴 Từ 3 ngày liền không đạt: viết tờ trình. 🟡 2 ngày liền không đạt: gọi nhắc. 🔵 Trong 3 ngày có ngày không đạt xen giữa các ngày đạt: xem xét. "Thiếu hôm nay": ai chưa đủ doanh thu của ngày đang chọn đều hiện để liên hệ ngay trong ngày. Dòng nền vàng là chưa liên hệ; bấm Gọi, Zalo, Sao chép hoặc "Đánh dấu đã liên hệ" thì trở lại bình thường.<br>
 "Nghi thiếu công": doanh số đạt, nhận chuyến từ 90%, đáp ứng từ 85% nhưng công chính = 0. Đây chỉ là dòng cần đối chiếu.</p>
@@ -463,6 +464,7 @@ function isHoliday(d){
 }
 /* mốc 2 theo chính sách: Thứ 6, Thứ 7, Chủ nhật và ngày Lễ Tết */
 const isHigh=d=>[0,5,6].includes(new Date(d+"T00:00:00Z").getUTCDay())||isHoliday(d);
+const passK=()=>S.k*(S.pass??0.5);
 function quota(d,r){
   const hi=isHigh(d);
   if(/MINIO/i.test(r.model))return 500000;
@@ -472,7 +474,7 @@ function quota(d,r){
 function judge(d,id){
   const row=S.days[d][id],absent=!row;
   const r=row||{bks:S.roster[id].bks||"",model:"",mh:"",ma:"",ten:"",ds:0,cong:0,ar:100,cr:100,cuoc:0,online:""};
-  const need=quota(d,r)*S.k,off=!absent&&!r.ds&&isOff(r),rto=isRto(id),w=warnOf(id,d),why=[];
+  const need=quota(d,r)*passK(),off=!absent&&!r.ds&&isOff(r),rto=isRto(id),w=warnOf(id,d),why=[];
   const short=!absent&&!off&&r.ds<need;
   const lv=rto?"t":w?w.lv:off?"o":short?"1":"g";
   if(rto)why.push("RTO chưa xét cảnh báo");
@@ -728,7 +730,7 @@ function render(){
   $("#s-roster").textContent=Object.keys(S.roster).length?`${Object.keys(S.roster).length} tài xế`:"Chọn hoặc kéo file danh sách tài xế";
   const dates=Object.keys(S.days).sort();
   $("#s-data").textContent=dates.length?`${dates.length} ngày, mới nhất ${dmy(dates.at(-1))}`:"Chọn hoặc kéo file công của công ty";
-  $("#k").value=S.k;$("#hol").value=S.holidays??HOLIDAYS;
+  $("#k").value=S.k;$("#pass").value=Math.round((S.pass??0.5)*100);$("#hol").value=S.holidays??HOLIDAYS;
   $("#tabs").innerHTML=Object.entries(TABS).map(([k,v])=>`<button data-t="${k}" class="${k===tab?"on":""}"><i>${v.split(" ")[0]}</i> ${v.slice(v.indexOf(" ")+1)}</button>`).join("");
   $("#daybar").innerHTML=dates.length&&["car","rto","today","byCar","byDriver","zalo"].includes(tab)?`<select id="day">${[...dates].reverse().map(d=>`<option value="${d}">Ngày ${dmy(d)}</option>`).join("")}</select>`:"";
   $("#iosum").textContent="📁 Nạp file và sao lưu"+(dates.length?` · số liệu đến ${dmy(dates.at(-1))}`:"");
@@ -783,7 +785,7 @@ const isOff=r=>/^(nghỉ|đào tạo)/i.test(r.ten)||/^(OFF|UN|DT)/.test(r.ma);
 /* một ngày của tài xế: đạt, không đạt, nghỉ (bỏ qua), hoặc không có trong file */
 function dayState(d,id){
   const r=S.days[d]?.[id];if(!r)return "";
-  if(r.ds>=quota(d,r)*S.k)return "ok";
+  if(r.ds>=quota(d,r)*passK())return "ok";
   return !r.ds&&isOff(r)?"off":"fail";
 }
 /* xét các ngày đi làm gần nhất tính đến ngày đang chọn */
@@ -793,7 +795,7 @@ function warnOf(id,upTo){
   for(const d of Object.keys(S.days).filter(d=>d<=upTo).sort().reverse()){
     const s=dayState(d,id);if(s!=="ok"&&s!=="fail")continue;
     if(w.length<3)w.push({d,s});
-    if(run&&s==="fail"){const r=S.days[d][id];fails.push({d,ds:r.ds,need:quota(d,r)*S.k})}else run=false;
+    if(run&&s==="fail"){const r=S.days[d][id];fails.push({d,ds:r.ds,need:quota(d,r)*passK()})}else run=false;
     if(!run&&w.length===3)break;
   }
   const streak=fails.length;
@@ -857,7 +859,7 @@ function renderDriver(d){
     const x=S.days[day][r.id],s=dayState(day,r.id);if(!x)return "<td></td>";
     if(s==="off")return '<td class="n off">Nghỉ</td>';
     const other=x.bks&&key(x.bks)!==key(r.bks||"")?`<small>${esc(x.bks)}</small>`:"";
-    const need=quota(day,x)*S.k;
+    const need=quota(day,x)*passK();
     return `<td class="n${isRto(r.id)?"":s==="fail"?" f":" ok"}" title="Mức ngày ${money(need)}đ">${money(x.ds)}${!isRto(r.id)&&s==="fail"?`<small>thiếu ${money(need-x.ds)}</small>`:""}${other}</td>`;
   };
   const draw=()=>{
@@ -1634,6 +1636,7 @@ function renderCars(){
   $("#view").querySelectorAll("[data-r]").forEach(i=>i.onchange=()=>{s.rows[i.dataset.r][i.dataset.c]=i.value;save();if(i.tagName==="SELECT"){const y=$(".cars").scrollTop;render();$(".cars").scrollTop=y}});
   $("#x").onclick=()=>download(`bao-cao-xe-${new Date().toLocaleDateString("sv")}.xlsx`,S.cars.map(t=>({name:t.name,rows:[t.head,...t.rows.map((r,i)=>[i+1,...r.slice(1)])]})));
 }
+$("#pass").onchange=e=>{S.pass=Math.min(1,Math.max(0.1,(+e.target.value||50)/100));save();render()};
 $("#k").onchange=e=>{S.k=+e.target.value||0.85;save();render()};
 $("#hol").onchange=e=>{S.holidays=e.target.value;save();render()};
 const bkInfo=()=>$("#bkinfo").textContent=S.backupAt?`Sao lưu gần nhất: ${dmy(S.backupAt)}`:"Chưa sao lưu lần nào";
@@ -1655,7 +1658,7 @@ function backupSheets(){
     {name:"Phân loại tài xế",rows:[["Mã SAP","Loại","Họ tên","Số điện thoại","Biển số","Depot","Tổ xe","Hợp đồng","Tài khoản"],...Object.entries(S.types||{}).map(([id,x])=>[id,x.t==="rto"?"Car Rent to Own":"Car",x.ten,x.phone,x.bks,x.depot,x.team,x.con,x.acc])]},
     {name:"Bảo dưỡng",rows:[["Biển số","Dòng xe","ODO","Ngày lấy ODO","ODO tb/ngày","Mốc đã bảo dưỡng","ODO lần trước","Ngày lần trước"],...Object.values(S.maint||{}).map(m=>[m.plate,m.model,m.odo,m.date,m.avg,m.done,m.prev??"",m.prevDate??""])]},
     {name:"Đã liên hệ",rows:[["Việc","Ngày đánh dấu"],...Object.entries(S.done||{})]},
-    {name:"Cài đặt",rows:[["Mục","Giá trị"],["Hệ số khoán",S.k],["Ngày Lễ Tết",S.holidays??HOLIDAYS],["Ngưỡng đỏ %",S.low],["Ngày sao lưu",S.backupAt]]}];
+    {name:"Cài đặt",rows:[["Mục","Giá trị"],["Hệ số khoán",S.k],["Mức đạt trong ngày",S.pass??0.5],["Ngày Lễ Tết",S.holidays??HOLIDAYS],["Ngưỡng đỏ %",S.low],["Ngày sao lưu",S.backupAt]]}];
   return sheets;
 }
 const anyDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?v:isoDate(v);
@@ -1690,6 +1693,7 @@ async function readBackup(file){
   for(const[k,v]of await rows("Đã liên hệ"))if(text(k))(o.done??={})[text(k)]=anyDate(v)||text(v);
   for(const[k,v]of await rows("Cài đặt")){
     if(k==="Hệ số khoán")o.k=num(v)||0.85;
+    if(k==="Mức đạt trong ngày")o.pass=num(v)||0.5;
     if(k==="Ngày Lễ Tết")o.holidays=String(v??"");
     if(k==="Ngưỡng đỏ %")o.low=num(v);
     if(k==="Ngày sao lưu"&&anyDate(v))o.backupAt=anyDate(v);

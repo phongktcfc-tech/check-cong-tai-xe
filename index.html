@@ -799,7 +799,7 @@ function renderGiao(){
     {name:"Xe chưa có tài xế",rows:[["Mức","Biển số","Số khung","Dòng xe","Trạng thái cấp 2","Trạng thái cấp 3","Khách nhận"],...free.map(({c,st,to})=>[st.text,c.plate,c.vin,c.model,c.l2,c.l3,to?.name||""])]}]);
 }
 
-const TABS={car:"🚖 Car",rto:"🔑 Car Rent to Own",giao:"🚚 Giao xe RTO",today:"📞 Cần gọi",byCar:"🚕 Doanh thu theo xe",byDriver:"👤 Doanh thu theo tài xế",zalo:"💬 Tin nhắn Zalo",cars:"🚗 Báo cáo xe",maint:"🔧 Bảo dưỡng",fleet:"🛠 Quản lý xe"};
+const TABS={car:"🚖 Car",rto:"🔑 Car Rent to Own",giao:"🚚 Giao xe RTO",today:"📞 Cần gọi",byCar:"🚕 Doanh thu theo xe",byDriver:"👤 Doanh thu theo tài xế",zalo:"💬 Tin nhắn Zalo",maint:"🔧 Bảo dưỡng"};
 const LV={r:"Viết tờ trình",y:"Gọi nhắc",b:"Cần xem xét",1:"Thiếu hôm nay",g:"Đạt",o:"Nghỉ",t:"RTO"};
 const LV_CLASS={t:"b",1:"y"};
 const shortOf=L=>L.filter(x=>x.short).sort((a,b)=>(b.warn?.rank||0)-(a.warn?.rank||0)||a.ds-b.ds);
@@ -854,11 +854,9 @@ function render(){
   paint();
   if($("#day")){$("#day").value=S.sel;$("#day").onchange=e=>{S.sel=e.target.value;save();render()}}
   if(tab==="car"||tab==="rto")return renderType(tab);
-  if(tab==="fleet")return renderFleet();
   if(tab==="giao")return renderGiao();
   if(tab==="maint")return renderMaint();
   if(tab==="zalo"&&zaloSub==="maint")return renderZaloMaint();
-  if(tab==="cars")return renderCars();
   if(!dates.length){$("#view").innerHTML=(tab==="zalo"?zaloSubBar():"")+"<p>Nạp file ở ô 1 rồi ô 2 để xem kết quả.</p>";if(tab==="zalo")zaloSubBind();return}
   ({today:renderToday,byCar:renderVehicle,byDriver:renderDriver,zalo:renderZalo})[tab](S.sel);
 }

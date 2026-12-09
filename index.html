@@ -1514,7 +1514,8 @@ function negative(line){
   return m?Number(m[1].replace(/[.,]/g,"")):0;
 }
 const walletMsg=(day,amount)=>{const[y,m,d]=day.split("-").map(Number);
-  return `Hôm nay ${d}.${m}.${y}. Hiện tại xe anh đang Âm Ví -${money(amount)} anh xem nạp ví vào tránh trường hợp công ty khóa sạc nhé`};
+  return `Hôm nay ngày ${d} tháng ${m} năm ${y}, app của anh đang âm ví với số tiền là ${money(amount)} đồng.
+Anh hãy sắp xếp nộp ví, nếu không hệ thống sẽ đề xuất khoá sạc.`};
 async function copy(text){
   try{await navigator.clipboard.writeText(text)}catch(e){const t=document.createElement("textarea");t.value=text;document.body.append(t);t.select();document.execCommand("copy");t.remove()}
 }
@@ -1532,7 +1533,7 @@ function renderWallet(){
   <p id="note" style="white-space:pre-line;color:var(--red)">${esc(walletNote)}</p>
   <div class="bar"><b>${list.length} tài xế âm ví (số liệu ngày ${dmy(w.day)}), tổng -${money(list.reduce((a,x)=>a+x[1],0))}</b>${list.length?'<button id="clear">Xoá danh sách</button>':""}</div>
   ${w.day!==today&&list.length?'<p style="color:var(--red)"><b>Đây là số liệu ngày cũ. Anh nhập lại số hôm nay trước khi gửi.</b></p>':""}`+
-  tableHtml(["Tài xế","Biển số","Ví âm","Tin nhắn",""],list.map(([id,v])=>`<tr${seen(`w|${w.day}|${id}`)}><td>${esc(S.roster[id].ten)}${isRto(id)?" (RTO)":" (không phải RTO)"}<br><small>${esc(id)}</small></td><td>${esc(plateOf(id))}${contact(id)}</td><td class="n">-${money(v)}</td><td class="msg">${esc(walletMsg(w.day,v))}</td><td><button data-c="${id}" class="main">📋 Sao chép</button> <button data-x="${id}">Xoá</button> ${MARK}</td></tr>`));
+  tableHtml(["Tài xế","Biển số","Ví âm","Tin nhắn",""],list.map(([id,v])=>`<tr${seen(`w|${w.day}|${id}`)}><td>${esc(S.roster[id].ten)}${isRto(id)?" (RTO)":" (không phải RTO)"}<br><small>${esc(id)}</small></td><td>${esc(plateOf(id))}${contact(id)}</td><td class="n">-${money(v)}</td><td class="msg" style="white-space:pre-line">${esc(walletMsg(w.day,v))}</td><td><button data-c="${id}" class="main">📋 Sao chép</button> <button data-x="${id}">Xoá</button> ${MARK}</td></tr>`));
   $("#view").querySelectorAll("[data-z]").forEach(a=>a.addEventListener("click",()=>{copy(walletMsg(w.day,w.items[a.dataset.z]));say("Đã chép tin nhắn, sang Zalo anh chỉ cần dán.")}));
   const commit=items=>{S.wallet={day:today,items};save();render()};
   const current=()=>w.day===today?{...w.items}:{};

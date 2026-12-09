@@ -972,7 +972,7 @@ function driverMsg(d,x){
   if(w?.rank>1){
     lines.push(`Tính đến ngày ${dmy(d)}, anh/chị đã ${w.fails.length} ngày đi làm liên tiếp chưa đạt doanh số:`);
     w.fails.slice(0,5).reverse().forEach(f=>lines.push(`- ${DOW_S[new Date(f.d+"T00:00:00Z").getUTCDay()]} ${dm(f.d)}: ${money(f.ds)}đ`));
-    lines.push(w.lv==="r"?"Anh/chị vui lòng về viết tờ trình. Có khó khăn gì báo em biết nhé.":"Anh/chị cố gắng ở ngày tới, nếu ngày thứ 3 vẫn chưa đạt sẽ phải viết tờ trình. Cần hỗ trợ gì cứ báo em.");
+    lines.push(w.lv==="r"?"Anh/chị vui lòng về depot làm việc, có khó khăn báo lại cho tôi biết.":"Anh/chị cố gắng ở ngày tới, nếu ngày thứ 3 vẫn chưa đạt sẽ phải viết tờ trình. Cần hỗ trợ gì cứ báo em.");
   }else if(x.short){
     lines.push(x.ds?`Ngày ${dmy(d)} doanh số của anh/chị là ${money(x.ds)}đ, chưa đạt doanh số tối thiểu trong ngày.`:`Ngày ${dmy(d)} em chưa thấy anh/chị có doanh số.`);
     lines.push("Anh/chị gặp khó khăn gì báo em biết ngay, mình cố gắng bù thêm nhé.");

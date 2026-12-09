@@ -105,8 +105,8 @@ button:active,.contact a:active{transform:scale(.97)}
 .contact a{text-decoration:none;font-weight:700;padding:5px 10px;border-radius:8px;background:#e8f7f6;color:var(--dark);white-space:nowrap}
 .hint{display:none}
 @media(max-width:760px){
- main{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
- #tabs{position:fixed;top:auto;bottom:0;left:0;right:0;width:auto;display:grid;grid-template-columns:repeat(8,1fr);gap:0;padding:4px 4px calc(4px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);box-shadow:0 -4px 14px #0d5c631a;overflow:visible}
+ main{padding-bottom:calc(140px + env(safe-area-inset-bottom))}
+ #tabs{position:fixed;top:auto;bottom:0;left:0;right:0;width:auto;display:grid;grid-template-columns:repeat(5,1fr);gap:0;padding:4px 4px calc(4px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);box-shadow:0 -4px 14px #0d5c631a;overflow:visible}
  #tabs button{width:auto;border:0;padding:6px 2px;font-size:10px;line-height:1.25;text-align:center;min-height:52px}
  #tabs button i{display:block;font-size:19px}
  #daybar:empty{display:none}#daybar select{width:100%}
@@ -378,6 +378,7 @@ function adoptId(id,ten,bks){
 const load={
  async roster(files){
   const b=await readBook(files[0]);
+  if(b.names.length&&(await Promise.all(b.names.map(async n=>Array.from(await b.rows(n)).slice(0,10).some(r=>Array.from(r||[]).some(c=>key(c)==="loaitaixe"))))).some(Boolean)){return await classifyFile(files[0])}
   const list=await surveyRoster(b);
   if(list)return applyRoster(list,files[0].name);
   const daily=b.names.filter(n=>/^\d+$/.test(n.trim()));
@@ -538,7 +539,66 @@ const download=(name,sheets)=>saveBlob(name,xlsxBlob(sheets));
 
 /* ---------- giao diện ---------- */
 let tab="today",filter="short";
-const TABS={today:"📞 Cần gọi",byCar:"🚕 Doanh thu theo xe",byDriver:"👤 Doanh thu theo tài xế",zalo:"💬 Tin nhắn Zalo",cars:"🚗 Báo cáo xe",loan:"🔁 Giao xe tạm",wallet:"💳 Ví âm RTO",fleet:"🛠 Quản lý xe"};
+/* ---------- phân loại tài xế: Car / Car Rent to Own ---------- */
+const TYPE_NAME={car:"Car",rto:"Car Rent to Own"};
+async function classifyFile(file){
+  const b=await readBook(file);
+  for(const n of b.names){
+    const rows=Array.from(await b.rows(n),r=>Array.from(r||[],v=>v??""));
+    const h=rows.slice(0,10).findIndex(r=>r.some(c=>key(c)==="loaitaixe")&&r.some(c=>["sapid","mnv"].includes(key(c))));
+    if(h<0)continue;
+    const head=rows[h].map(key),at=(...a)=>head.findIndex(c=>a.includes(c));
+    const iId=at("sapid","mnv"),iType=at("loaitaixe"),iName=at("hovaten","hoten"),iPhone=at("sodienthoai","sdt"),iPlate=at("biensoxe","bienso"),
+      iDepot=at("depot"),iTeam=at("toxe"),iCon=at("trangthaihopdong"),iAcc=at("trangthaitaikhoan");
+    const T={};let relabel=0,noPhone=0;
+    for(const r of rows.slice(h+1)){
+      const text=i=>i<0?"":String(r[i]??"").trim(),id=text(iId),ten=text(iName);
+      if(!id||!ten)continue;
+      const t=key(text(iType)).includes("rent")?"rto":"car",ph=phoneOf(text(iPhone));
+      T[id]={t,ten,phone:ph,bks:text(iPlate),depot:text(iDepot),team:text(iTeam),con:text(iCon),acc:text(iAcc)};
+    }
+    S.types=T;S.typesFrom=file.name;
+    /* danh sách chấm công = người chưa chấm dứt hợp đồng; giữ model và biển số cũ nếu file mới thiếu */
+    const old=S.roster,byPlate=new Map(Object.values(old).map(x=>[key(x.bks),x])),list=[];
+    for(const id in T){
+      const x=T[id];if(key(x.con).includes("dachamdut"))continue;
+      const o=old[id]||byPlate.get(key(x.bks))||{};
+      list.push({id,ten:x.ten,bks:x.bks||o.bks||"",model:o.model||"",rto:x.t==="rto",phone:x.phone,team:x.team,vin:""});
+    }
+    const all=Object.keys(T),stopped=all.length-list.length;
+    const m=applyRoster(list,file.name);
+    return `Đã phân loại ${all.length} tài xế: ${all.filter(id=>T[id].t==="car").length} Car, ${all.filter(id=>T[id].t==="rto").length} Car Rent to Own.
+Danh sách chấm công nay là ${list.length} tài xế (bỏ ${stopped} người đã chấm dứt hợp đồng).
+`+m;
+  }
+  throw new Error("Không thấy cột 'Loại tài xế' và 'SAP ID' trong file.");
+}
+let tyF={q:"",st:""};
+function renderType(kind){
+  const T=S.types||{},all=Object.entries(T).filter(([,x])=>x.t===kind),d=S.sel,hasDay=!!(d&&S.days[d]);
+  const loadBtn=`<label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">📂 Nạp file phân loại<input type="file" id="tyfile" accept=".xlsx" hidden></label>`;
+  const bind=()=>{const f=$("#tyfile");if(f)f.onchange=async()=>{const file=f.files[0];if(!file)return;say("Đang đọc file...");try{const m=await classifyFile(file);save();render();say(m)}catch(e){say("⚠ "+e.message)}f.value=""}};
+  if(!Object.keys(T).length){$("#view").innerHTML=`<p>Chưa có file phân loại. Chọn file có cột "Loại tài xế" và "SAP ID" (Car / Car Rent to Own).</p><div class="bar">${loadBtn}</div>`;bind();return}
+  const live=x=>x.con==="Hoạt động"&&x.acc==="Hoạt động",inR=([id])=>!!S.roster[id];
+  const q=key(tyF.q);
+  const show=all.filter(([id,x])=>(!q||key(x.ten+id+x.bks+x.phone).includes(q))&&(!tyF.st||(tyF.st==="live"?live(x):tyF.st==="stop"?!live(x):tyF.st==="out"?!inR([id]):inR([id])))).sort((a,b)=>a[1].ten.localeCompare(b[1].ten,"vi"));
+  const cards=[["",TYPE_NAME[kind],all.length],["g","Đang hoạt động",all.filter(([,x])=>live(x)).length],["y","Ngừng / đang chấm dứt",all.filter(([,x])=>!live(x)).length],["","Có trong danh sách chấm công",all.filter(inR).length],["y","Chưa có trong danh sách chấm công",all.filter(e=>!inR(e)).length]];
+  const rows=show.map(([id,x],i)=>{
+    const j=hasDay&&S.roster[id]?judge(d,id):null;
+    return `<tr><td class="n">${i+1}</td><td>${esc(x.ten)}${contact(id)||(x.phone?`<span class="contact"><a href="tel:${x.phone}">📞 Gọi</a></span>`:"")}</td><td>${esc(id)}</td><td>${esc(x.bks)}</td><td>${esc(x.team)}</td><td>${live(x)?"Hoạt động":`<span class="tag y">${esc(x.con)}${x.acc!==x.con?" / "+esc(x.acc):""}</span>`}</td><td>${S.roster[id]?"Có":'<span class="tag n">Chưa có</span>'}</td>`
+      +(hasDay?`<td class="n">${j&&!j.absent?money(j.ds):""}</td><td>${j?`<span class="tag ${LV_CLASS[j.lv]||j.lv}">${LV[j.lv]}</span>`:""}</td>`:"")+`</tr>`});
+  $("#view").innerHTML=`<div class="cards">${cards.map(c=>`<div class="card ${c[0]}">${c[1]}<b>${c[2]}</b></div>`).join("")}</div>
+  <div class="bar"><input id="tyq" placeholder="Tìm tên, mã, biển số, SĐT" value="${esc(tyF.q)}"><select id="tyst"><option value="">Tất cả</option>${[["live","Đang hoạt động"],["stop","Ngừng / đang chấm dứt"],["in","Có trong DS chấm công"],["out","Chưa có trong DS chấm công"]].map(([k,v])=>`<option value="${k}"${tyF.st===k?" selected":""}>${v}</option>`).join("")}</select>${loadBtn}<button id="tyx" class="main">Xuất Excel danh sách này</button></div>
+  <p class="hint2">Nguồn: ${esc(S.typesFrom||"file phân loại")}.${hasDay?` Doanh thu và mức tính cho ngày ${dmy(d)}.`:""}</p>`
+  +tableHtml(["STT","Họ tên","Mã SAP","Biển số","Tổ xe","Hợp đồng / tài khoản","Trong DS chấm công",...(hasDay?["Doanh thu ngày","Mức"]:[])],rows);
+  bind();
+  $("#tyq").oninput=e=>{tyF.q=e.target.value;const p=e.target.selectionStart;render();const i=$("#tyq");i.focus();i.setSelectionRange(p,p)};
+  $("#tyst").onchange=e=>{tyF.st=e.target.value;render()};
+  $("#tyx").onclick=()=>download(`${kind==="rto"?"car-rent-to-own":"car"}.xlsx`,[{name:TYPE_NAME[kind],rows:[["STT","Họ tên","Số điện thoại","Mã SAP","Biển số","Tổ xe","Depot","Hợp đồng","Tài khoản","Trong DS chấm công"],
+    ...show.map(([id,x],i)=>[i+1,x.ten,S.phones[id]||x.phone,id,x.bks,x.team,x.depot,x.con,x.acc,S.roster[id]?"Có":"Chưa có"])]}]);
+}
+
+const TABS={car:"🚖 Car",rto:"🔑 Car Rent to Own",today:"📞 Cần gọi",byCar:"🚕 Doanh thu theo xe",byDriver:"👤 Doanh thu theo tài xế",zalo:"💬 Tin nhắn Zalo",cars:"🚗 Báo cáo xe",loan:"🔁 Giao xe tạm",wallet:"💳 Ví âm RTO",fleet:"🛠 Quản lý xe"};
 const LV={r:"Viết tờ trình",y:"Gọi nhắc",b:"Cần xem xét",1:"Thiếu hôm nay",g:"Đạt",o:"Nghỉ",t:"RTO"};
 const LV_CLASS={t:"b",1:"y"};
 const shortOf=L=>L.filter(x=>x.short).sort((a,b)=>(b.warn?.rank||0)-(a.warn?.rank||0)||a.ds-b.ds);
@@ -580,13 +640,14 @@ function render(){
   $("#s-data").textContent=dates.length?`${dates.length} ngày, mới nhất ${dmy(dates.at(-1))}`:"Chọn hoặc kéo file công của công ty";
   $("#k").value=S.k;$("#hol").value=S.holidays??HOLIDAYS;
   $("#tabs").innerHTML=Object.entries(TABS).map(([k,v])=>`<button data-t="${k}" class="${k===tab?"on":""}"><i>${v.split(" ")[0]}</i> ${v.slice(v.indexOf(" ")+1)}</button>`).join("");
-  $("#daybar").innerHTML=dates.length&&["today","byCar","byDriver","zalo"].includes(tab)?`<select id="day">${[...dates].reverse().map(d=>`<option value="${d}">Ngày ${dmy(d)}</option>`).join("")}</select>`:"";
+  $("#daybar").innerHTML=dates.length&&["car","rto","today","byCar","byDriver","zalo"].includes(tab)?`<select id="day">${[...dates].reverse().map(d=>`<option value="${d}">Ngày ${dmy(d)}</option>`).join("")}</select>`:"";
   $("#iosum").textContent="📁 Nạp file và sao lưu"+(dates.length?` · số liệu đến ${dmy(dates.at(-1))}`:"");
   $("#tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;render();scrollTo(0,0)});
   if(!dates.includes(S.sel))S.sel=dates.at(-1);
   shortIds=dates.length?shortOf(todayList(S.sel)).map(x=>x.id):[];
   paint();
   if($("#day")){$("#day").value=S.sel;$("#day").onchange=e=>{S.sel=e.target.value;save();render()}}
+  if(tab==="car"||tab==="rto")return renderType(tab);
   if(tab==="fleet")return renderFleet();
   if(tab==="cars")return renderCars();
   if(tab==="wallet")return renderWallet();
@@ -1500,6 +1561,7 @@ function backupSheets(){
     {name:"Ví âm",rows:[["Ngày","Mã SAP","Họ tên","Số tiền âm"],...Object.entries(S.wallet?.items||{}).map(([id,v])=>[S.wallet.day,id,name(id),v])]},
     {name:"Ngoài danh sách",rows:[["Mã SAP","Họ tên","Biển số","Ngày","Doanh số"],...Object.values(S.unknown||{}).map(o=>[o.id,o.ten,o.bks,o.d,o.ds])]},
     {name:"Giao xe tạm",rows:[["Mã lượt","Biển số","Chủ xe","Mã SAP người nhận","Người nhận","Số điện thoại","Từ ngày","Hẹn trả","Đã trả ngày","Lý do"],...(S.loans||[]).map(l=>[String(l.n),l.plate,l.owner,l.tempId,l.temp,l.phone,l.from,l.to,l.back,l.why])]},
+    {name:"Phân loại tài xế",rows:[["Mã SAP","Loại","Họ tên","Số điện thoại","Biển số","Depot","Tổ xe","Hợp đồng","Tài khoản"],...Object.entries(S.types||{}).map(([id,x])=>[id,x.t==="rto"?"Car Rent to Own":"Car",x.ten,x.phone,x.bks,x.depot,x.team,x.con,x.acc])]},
     {name:"Đã liên hệ",rows:[["Việc","Ngày đánh dấu"],...Object.entries(S.done||{})]},
     {name:"Cài đặt",rows:[["Mục","Giá trị"],["Hệ số khoán",S.k],["Ngày Lễ Tết",S.holidays??HOLIDAYS],["Ngưỡng đỏ %",S.low],["Ngày sao lưu",S.backupAt]]}];
   return sheets;
@@ -1516,6 +1578,7 @@ async function readBackup(file){
     o.roster[text(id)]={ten:text(ten),bks:text(bks),model:text(model),...(text(rto)?{rto:1}:{})};
     if(phoneOf(text(sdt)))o.phones[text(id)]=phoneOf(text(sdt));
   }
+  for(const[id,t,ten,phone,bks,depot,team,con,acc]of await rows("Phân loại tài xế"))if(text(id))(o.types??={})[text(id)]={t:/rent/i.test(text(t))?"rto":"car",ten:text(ten),phone:text(phone),bks:text(bks),depot:text(depot),team:text(team),con:text(con),acc:text(acc)};
   for(const[d,id,ten,bks,ds,cuoc,online,cong]of await rows("Người ngoài theo ngày"))
     if(text(d))((o.others??={})[anyDate(d)||text(d)]??={})[text(id)]={ten:text(ten),bks:text(bks),ds:num(ds),cuoc:num(cuoc),online:text(online),cong:num(cong)};
   if(b.names.includes("Đội xe 1500")){const r=await flFromBook(b);o.fleet={cars:r.cars.map(c=>({...flBlank(),...c})),jobs:(r.jobs||[]).map((j,i)=>({...j,id:j.id||"P"+String(i+1).padStart(5,"0")})),appts:(r.appts||[]).map((a,i)=>({...a,id:a.id||"L"+String(i+1).padStart(5,"0")}))}}

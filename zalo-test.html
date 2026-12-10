@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Thử mở Zalo</title>
+<style>
+body{font:17px/1.5 system-ui,sans-serif;margin:0;padding:18px;max-width:480px;margin:auto}
+input,a{display:block;box-sizing:border-box;width:100%;padding:14px;margin:10px 0;border-radius:10px;font:inherit}
+input{border:1px solid #bbb}
+a{background:#0d6e74;color:#fff;text-align:center;text-decoration:none;font-weight:700}
+</style>
+</head>
+<body>
+<h2>Thử mở Zalo</h2>
+<p>Nhập một số điện thoại có dùng Zalo, bấm lần lượt từng nút. Nút nào vào <b>đúng trang của người đó</b> thì báo em chữ của nút. Thử mỗi nút 2 lần.</p>
+<input id="p" type="tel" inputmode="tel" placeholder="Số điện thoại">
+<a id="A" href="#">Cách A</a>
+<a id="B" href="#">Cách B</a>
+<a id="C" href="#">Cách C</a>
+<a id="D" href="#">Cách D</a>
+<script>
+const set=()=>{
+  const p=document.getElementById("p").value.replace(/\D/g,""),n=p.replace(/^(84|0)/,"");
+  document.getElementById("A").href="https://zalo.me/0"+n;
+  document.getElementById("B").href="https://zalo.me/84"+n;
+  document.getElementById("C").href="zalo://conversation?phone=0"+n;
+  document.getElementById("D").href="zalo://chat?phone=84"+n;
+};
+document.getElementById("p").oninput=set;set();
+</script>
+</body>
+</html>

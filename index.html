@@ -1162,11 +1162,11 @@ $("#view").addEventListener("click",e=>{
   if(e.target.closest(".mark"))setDone(k,isNew(k));
   else if(isNew(k)&&(row.matches("tr.click")||e.target.closest('a[href^="tel:"],a[href*="zalo.me"],[data-c],[data-lc]')))setDone(k,true);
 },true);
-/* Android: gọi thẳng app Zalo vào đúng khung chat của số này (trang zalo.me mở từ trình duyệt hay báo lỗi) */
+/* Điện thoại (Android, iPhone): gọi thẳng app Zalo vào đúng khung chat của số này (trang zalo.me mở từ trình duyệt hay báo lỗi) */
 const zaloChat=url=>"zalo://conversation?phone=84"+url.split("zalo.me/")[1].replace(/\D/g,"").replace(/^(84|0)/,"");
 document.addEventListener("click",e=>{
   const a=e.target.closest?.('a[href^="https://zalo.me/"]');
-  if(!a||!/android/i.test(navigator.userAgent))return;
+  if(!a||!/android|iphone|ipad|ipod/i.test(navigator.userAgent))return;
   e.preventDefault();location.href=zaloChat(a.href);
 });
 /* gắn tên cột cho từng ô để điện thoại hiển thị dạng thẻ */

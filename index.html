@@ -1028,14 +1028,22 @@ function renderDriver(d){
 }
 /* doanh thu theo xe anh quản lý: mỗi ngày ai chạy thì cộng vào xe đó */
 const FIXED_DAYS=10;
+/* loại xe: gộp các kiểu viết khác nhau trong file (LIMO, LIMOGREEN, "Limo Green"...) về một tên */
+function carType(v){
+  const s=String(v||"").trim(),k=s.toUpperCase().replace(/\(.*?\)/g,"").replace(/[^A-Z0-9]/g,"");
+  const hit=[[/LIMO/,"Limo Green"],[/MINIO/,"Minio Green"],[/HERIO/,"Herio Green"],[/NERIO/,"Nerio Green"],[/E34/,"VF e34"]].find(([re])=>re.test(k));
+  if(hit)return hit[1];
+  const vf=k.match(/^VF(\d)/);return vf?"VF "+vf[1]:s;
+}
 function vehicleRows(dates){
   const cars={};
-  Object.values(S.roster).forEach(x=>{if(key(x.bks))cars[key(x.bks)]??={plate:x.bks,total:0,days:new Set(),by:{},who:{}}});
+  Object.values(S.roster).forEach(x=>{if(!key(x.bks))return;const c=cars[key(x.bks)]??={plate:x.bks,type:"",total:0,days:new Set(),by:{},who:{}};c.type||=carType(x.model)});
   const rowsOf=d=>{const mine=S.days[d]||{};
     return [...Object.entries(mine).filter(([id])=>S.roster[id]).map(([id,r])=>({...r,id,ten:S.roster[id].ten,out:false})),
       ...Object.entries(S.others?.[d]||{}).filter(([id])=>!mine[id]).map(([id,r])=>({...r,id,out:!S.roster[id]}))]};
   for(const d of dates)for(const r of rowsOf(d)){
     const c=cars[key(r.bks||"")];if(!c)continue;
+    if(r.model)c.type=carType(r.model);
     c.total+=num(r.ds);if(r.ds>0)c.days.add(d);
     (c.by[d]??=[]).push({ten:r.ten,ds:num(r.ds),cuoc:num(r.cuoc),online:r.online||"",cong:num(r.cong),out:r.out});
   }
@@ -1050,23 +1058,27 @@ function vehicleRows(dates){
     return {...c,ran:c.days.size,avg:c.days.size?c.total/c.days.size:0,fixed:who.filter(x=>x.n>=FIXED_DAYS),most:who[0]};
   });
 }
-let vcF={q:"",show:"",sort:"total-desc"};
+let vcF={q:"",type:"",show:"",sort:"total-desc"};
 const VC_SHOW=[["","Tất cả xe"],["fixed","Đã có tài xế cố định"],["nofixed","Chưa có tài xế cố định"],["idle","Chưa có doanh số"]];
 const VC_SORT=[["total-desc","Doanh thu: cao đến thấp"],["total-asc","Doanh thu: thấp đến cao"],["avg-desc","Bình quân: cao đến thấp"],["avg-asc","Bình quân: thấp đến cao"],["ran-asc","Số ngày chạy: ít đến nhiều"],["plate-asc","Biển số"]];
 const fixedText=c=>c.fixed.length?c.fixed.map(x=>`${x.ten} (${x.n} ngày)`).join(", "):"";
 function renderVehicle(d){
   const info=spanInfo(d),dates=info.dates,cars=vehicleRows(dates);
+  const types=[...new Set(cars.map(c=>c.type))].sort((a,b)=>!a-!b||a.localeCompare(b));
+  if(vcF.type&&!types.some(t=>(t||"?")===vcF.type))vcF.type="";
+  const VC_TYPE=[["","Tất cả loại xe"],...types.map(t=>[t||"?",`${t||"Chưa rõ loại xe"} (${cars.filter(c=>c.type===t).length})`])];
   const head=["BKS","Tài xế cố định","Tổng doanh thu","Số ngày chạy","Bình quân",...info.head];
-  $("#view").innerHTML=spanBar(info)+`<div class="bar"><input type="search" id="vq" placeholder="🔍 Tìm biển số hoặc người chạy" size="28" value="${esc(vcF.q)}">${selHtml('data-vf="show"',vcF.show,VC_SHOW)}${selHtml('data-vf="sort"',vcF.sort,VC_SORT)}<button id="vclr">Bỏ lọc</button><b id="vcnt"></b></div>
+  $("#view").innerHTML=spanBar(info)+`<div class="bar"><input type="search" id="vq" placeholder="🔍 Tìm biển số hoặc người chạy" size="28" value="${esc(vcF.q)}">${selHtml('data-vf="type"',vcF.type,VC_TYPE)}${selHtml('data-vf="show"',vcF.show,VC_SHOW)}${selHtml('data-vf="sort"',vcF.sort,VC_SORT)}<button id="vclr">Bỏ lọc</button><b id="vcnt"></b></div>
   <p class="hint2">Bấm vào ô ngày để xem ai chạy. Tài xế cố định: đủ công trên xe đó từ ${FIXED_DAYS} ngày trở lên.</p><div id="vwho" class="panel" hidden></div><div id="vlist"></div>`;
   let list=[];
   const draw=()=>{
     const q=key(vcF.q),[by,dir]=vcF.sort.split("-"),f=vcF.show;
     list=cars.filter(c=>(!q||key(c.plate).includes(q)||Object.values(c.by).some(a=>a.some(r=>key(r.ten).includes(q))))
+      &&(!vcF.type||(c.type||"?")===vcF.type)
       &&(!f||(f==="fixed"?c.fixed.length:f==="nofixed"?!c.fixed.length:!c.total)))
       .sort((a,b)=>(by==="plate"?a.plate.localeCompare(b.plate):a[by]-b[by])*(dir==="asc"?1:-1));
     $("#vcnt").textContent=`Đang hiện ${list.length}/${cars.length} xe · Tổng ${money(list.reduce((a,c)=>a+c.total,0))}đ`;
-    gridTable($("#vlist"),head,list.map((c,i)=>`<tr><td><b>${esc(c.plate)}</b></td><td class="name">${c.fixed.length?c.fixed.map(x=>`<b>${esc(x.ten)}</b><small>${x.n} ngày đủ công${x.out?" · ngoài DS":""}</small>`).join(""):`<small>Chưa có${c.most?`<br>nhiều nhất: ${esc(c.most.ten)} ${c.most.n}/${FIXED_DAYS}`:""}</small>`}</td><td class="n">${money(c.total)}</td><td class="n">${c.ran}</td><td class="n">${money(c.avg)}</td>${dates.map(x=>c.by[x]?`<td class="n day" data-c="${i}" data-d="${x}">${money(c.by[x].reduce((a,r)=>a+r.ds,0))}${c.by[x].length>1?`<small>${c.by[x].length} người</small>`:""}</td>`:"<td></td>").join("")}</tr>`),5,0);
+    gridTable($("#vlist"),head,list.map((c,i)=>`<tr><td><b>${esc(c.plate)}</b><br><small>${esc(c.type)}</small></td><td class="name">${c.fixed.length?c.fixed.map(x=>`<b>${esc(x.ten)}</b><small>${x.n} ngày đủ công${x.out?" · ngoài DS":""}</small>`).join(""):`<small>Chưa có${c.most?`<br>nhiều nhất: ${esc(c.most.ten)} ${c.most.n}/${FIXED_DAYS}`:""}</small>`}</td><td class="n">${money(c.total)}</td><td class="n">${c.ran}</td><td class="n">${money(c.avg)}</td>${dates.map(x=>c.by[x]?`<td class="n day" data-c="${i}" data-d="${x}">${money(c.by[x].reduce((a,r)=>a+r.ds,0))}${c.by[x].length>1?`<small>${c.by[x].length} người</small>`:""}</td>`:"<td></td>").join("")}</tr>`),5,0);
   };
   draw();spanBind();
   $("#vlist").onclick=e=>{
@@ -1078,9 +1090,9 @@ function renderVehicle(d){
   };
   $("#vq").oninput=e=>{vcF.q=e.target.value;draw()};
   $("#view").querySelectorAll("[data-vf]").forEach(e=>e.onchange=()=>{vcF[e.dataset.vf]=e.value;draw()});
-  $("#vclr").onclick=()=>{vcF={q:"",show:"",sort:"total-desc"};render()};
+  $("#vclr").onclick=()=>{vcF={q:"",type:"",show:"",sort:"total-desc"};render()};
   $("#x").onclick=()=>download(`doanh-thu-xe-${info.file}.xlsx`,[
-    {name:"Theo xe",rows:[head,...list.map(c=>[c.plate,fixedText(c),c.total,c.ran,Math.round(c.avg),...dates.map(x=>c.by[x]?c.by[x].reduce((a,r)=>a+r.ds,0):"")])]},
+    {name:"Theo xe",rows:[[head[0],"Loại xe",...head.slice(1)],...list.map(c=>[c.plate,c.type,fixedText(c),c.total,c.ran,Math.round(c.avg),...dates.map(x=>c.by[x]?c.by[x].reduce((a,r)=>a+r.ds,0):"")])]},
     {name:"Chi tiết người chạy",rows:[["Biển số","Ngày","Người chạy","Doanh số","Cuốc","Online","Công","Ghi chú"],
       ...list.flatMap(c=>dates.flatMap(x=>(c.by[x]||[]).map(r=>[c.plate,dmy(x),r.ten,r.ds,r.cuoc,r.online,r.cong,r.out?"Ngoài danh sách":""])))]}]);
 }

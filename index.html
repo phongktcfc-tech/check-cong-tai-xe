@@ -53,6 +53,8 @@ table{border-collapse:collapse;width:100%;white-space:nowrap}
 th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
 th{position:sticky;top:0;background:#e3f2f1}
 td.n{text-align:right;font-variant-numeric:tabular-nums}
+.mt .stack{display:flex;flex-direction:column;gap:3px}.mt .stack>.tag{align-self:flex-start}.mt td.n .stack{align-items:flex-end}.mt small{display:block}.mt input{width:100%;min-width:80px;max-width:140px;padding:5px 8px}
+@media(min-width:761px){.mt table{white-space:normal}.mt th,.mt td{padding:6px 5px;font-size:13px;vertical-align:middle}.mt button{padding:6px 8px;font-size:12px}.mt .contact{display:flex;flex-wrap:wrap;gap:4px}.mt .contact a{margin:0}.mt td .stack b,.mt td.n .stack{white-space:nowrap}}
 .tag.b{background:#e6eefc;color:#2f5fb3}.tag.n{background:#eef2f2;color:#4d6b71}
 td.msg{white-space:normal;min-width:320px}
 #paste{height:110px}
@@ -837,17 +839,21 @@ function renderMaint(){
   const age=d=>{const n=Math.round((Date.parse(today)-Date.parse(d))/864e5);return n<=0?"hôm nay":n+" ngày trước"};
   const rows=show.map(x=>{
     const m=x.m,alert=x.lv==="r"||x.lv==="y",id=x.e.ids[0];
-    return `<tr class="${alert?"fold":""}"${alert?seen(`m|${x.k}|${m.done}`):""}><td><span class="tag ${x.lv==="n"?"n":x.lv}">${MAINT_LV[x.lv]}</span>${alert&&m.mark?`<br><small>File ghi ${esc(m.mark)}, cần hỏi lại</small>`:""}${alert?MARK:""}</td><td>${esc(x.e.plate)}</td><td>${esc(m?.model||"")}</td><td>${esc(x.e.names.join(" / "))}${id?contact(id):""}</td>`
-      +(m?`<td class="n">${money(m.odo)}</td><td>${dmy(m.date)}<br><small>${age(m.date)}</small></td><td class="n">${money(x.target)}</td><td class="n ${x.left<=0?"bad":x.left<=MAINT_INT-MAINT_WARN?"warn":""}">${x.left<0?"quá "+money(-x.left):money(x.left)}</td><td>${planCell(m)}</td><td class="n">${m.plan?.cost?money(m.plan.cost):""}</td><td><input data-shop="${x.k}" size="12" value="${esc(m.shop||"")}"></td><td><input data-bud="${x.k}" size="10" inputmode="numeric" value="${budgetOf(x.k)?money(budgetOf(x.k)):""}">${hasPriority(x.k,m)?'<br><span class="tag g">Ưu tiên</span>':""}</td>
-      <td><button data-mdone="${x.k}">Đã bảo dưỡng</button> <button data-modo="${x.k}">Sửa ODO</button></td>`
-      :`<td colspan="4"><small>Chưa có trong file đã nạp</small></td><td></td><td></td><td></td><td><input data-bud="${x.k}" size="10" inputmode="numeric" value="${budgetOf(x.k)?money(budgetOf(x.k)):""}"></td><td><button data-modo="${x.k}">Nhập ODO</button></td>`)+`</tr>`}).join("");
+    const bud=`<input data-bud="${x.k}" inputmode="numeric" placeholder="Ngân sách" value="${budgetOf(x.k)?money(budgetOf(x.k)):""}">`;
+    return `<tr class="${alert?"fold":""}"${alert?seen(`m|${x.k}|${m.done}`):""}><td><div class="stack"><span class="tag ${x.lv==="n"?"n":x.lv}">${MAINT_LV[x.lv]}</span>${alert&&m.mark?`<small>File ghi ${esc(m.mark)}, cần hỏi lại</small>`:""}${alert?MARK:""}</div></td><td><div class="stack"><b>${esc(x.e.plate)}</b><small>${esc(m?.model||"")}</small></div></td><td><div class="stack">${esc(x.e.names.join(" / "))}${id?contact(id):""}</div></td>`
+      +(m?`<td class="n"><div class="stack">${money(m.odo)}<small>${dmyPlain(m.date)} · ${age(m.date)}</small></div></td>
+      <td class="n"><div class="stack">${money(x.target)}<small class="${x.left<=0?"bad":x.left<=MAINT_INT-MAINT_WARN?"warn":""}">${x.left<0?"quá "+money(-x.left):"còn "+money(x.left)} km</small></div></td>
+      <td><div class="stack">${planCell(m)}${m.plan?.cost?`<small>Chi phí ${money(m.plan.cost)}</small>`:""}</div></td>
+      <td><div class="stack">${bud}<input data-shop="${x.k}" placeholder="Xưởng" value="${esc(m.shop||"")}">${hasPriority(x.k,m)?'<span class="tag g">Ưu tiên</span>':""}</div></td>
+      <td><div class="stack"><button data-mdone="${x.k}">Đã bảo dưỡng</button><button data-modo="${x.k}">Sửa ODO</button></div></td>`
+      :`<td colspan="3"><small>Chưa có trong file đã nạp</small></td><td><div class="stack">${bud}</div></td><td><div class="stack"><button data-modo="${x.k}">Nhập ODO</button></div></td>`)+`</tr>`}).join("");
   const filt=[["budget","💰 Có ngân sách"],["alert","Cần xử lý"],["g","Chưa đến mốc"],["n","Chưa có ODO"],["all","Tất cả"]];
   $("#view").innerHTML=`<div class="cards">${cards.map(c=>`<div class="card ${c[0]}">${c[1]}<b>${c[2]}</b></div>`).join("")}</div>
   <div class="bar">${[["r","🔴 Cảnh báo đỏ: quá mốc","#d93a42","#fff"],["y","🟡 Cảnh báo vàng: sắp đến mốc / đến lịch","#ffd24a","#4a3600"]].map(([k,t,bg,fg])=>`<button data-mf="${k}" style="background:${bg};color:${fg};font-size:15px;font-weight:700;padding:12px 16px;border:3px solid ${mtF.f===k?"#0d3b40":"transparent"}">${t} (${cnt(k)})</button>`).join("")}</div>
   <div class="bar">${filt.map(([k,v])=>`<button data-mf="${k}" class="${k===mtF.f?"on":""}">${v}</button>`).join("")}<input id="mtq" placeholder="Tìm biển số hoặc tài xế" value="${esc(mtF.q)}"><label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">📥 Nạp ODO hằng ngày<input type="file" id="mtday" accept=".xlsx" hidden></label><label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">📂 Nạp file kế hoạch bảo dưỡng<input type="file" id="mtfile" accept=".xlsx" hidden></label><button id="mtx" class="main">Xuất Excel</button></div>
   <div class="bar"><b>Ngân sách tháng</b><input type="month" id="mtmonth" value="${mtMonth}"><label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">💰 Nạp kinh phí / ngân sách<input type="file" id="mtbud" accept=".xlsx" hidden></label><button id="mtbtpl">Tải file mẫu ngân sách</button></div>
   <p class="hint2">Chu kỳ ${money(MAINT_INT)} km, cảnh báo vàng từ ${money(MAINT_WARN)} km kể từ mốc trước (còn 500 km). ODO lấy từ file tổng, chỉ nhận ODO mới hơn; xe không có trong file hôm sau thì giữ nguyên ODO cũ.${S.maintFrom?" File gần nhất: "+esc(S.maintFrom)+".":""}</p>`
-  +tableHtml(["Mức","Biển số","Dòng xe","Tài xế","ODO","Ngày lấy ODO","Mốc tới","Còn lại (km)","Kế hoạch","Chi phí kế hoạch","Xưởng","Ngân sách tháng",""],[rows||`<tr><td colspan="13">Không có xe nào trong mục này.</td></tr>`]);
+  +`<div class="mt">${tableHtml(["Mức","Xe","Tài xế","ODO","Mốc tới","Kế hoạch","Ngân sách / Xưởng",""],[rows||`<tr><td colspan="8">Không có xe nào trong mục này.</td></tr>`])}</div>`;
   paint();
   const v=$("#view");
   v.querySelectorAll("[data-mf]").forEach(b=>b.onclick=()=>{mtF.f=b.dataset.mf;render()});

@@ -784,7 +784,7 @@ async function loadMaint(file,daily){
   const planned=await monthPlan(b);if(planned){S.maintFrom=file.name;return planned}
   for(const n of b.names){
     const rows=Array.from(await b.rows(n),r=>Array.from(r||[],v=>v??""));
-    const PL=["bks","biensoxe","bienso","bsx","bienkiemsoat","bks"],OD=["soodo","odo","odometer","sokm","tongsokm","sokmodo","kmodo","odohientai"];
+    const PL=["bks","biensoxe","bienso","bsx","bienkiemsoat","bks"],OD=["soodo","odo","odometer","sokm","tongsokm","sokmodo","kmodo","odohientai","odokm"];
     const h=rows.slice(0,15).findIndex(r=>r.some(c=>PL.includes(key(c)))&&r.some(c=>OD.includes(key(c))));
     if(h<0)continue;
     const head=rows[h].map(key),at=(...a)=>head.findIndex(c=>a.includes(c));

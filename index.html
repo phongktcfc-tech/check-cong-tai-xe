@@ -762,26 +762,6 @@ async function monthPlan(b){
   }
   return null;
 }
-async function loadBudget(file){
-  const b=await readBook(file),mine=myPlates();
-  const planned=await monthPlan(b);if(planned)return planned;
-  for(const n of b.names){
-    const rows=Array.from(await b.rows(n),r=>Array.from(r||[],v=>v??""));
-    const h=rows.slice(0,15).findIndex(r=>{const k=Array.from(r,key);return k.some(c=>["bienso","biensoxe","bks","bsx"].includes(c))&&k.some(c=>c.startsWith("ngansach"))});
-    if(h<0)continue;
-    const head=Array.from(rows[h],key),iP=head.findIndex(c=>["bienso","biensoxe","bks","bsx"].includes(c)),iA=head.findIndex(c=>c.startsWith("ngansach"));
-    const items={};let other=0;
-    for(const r of rows.slice(h+1)){
-      const k=key(r[iP]),t=String(r[iA]).trim(),v=typeof r[iA]==="number"?r[iA]:Number(t.replace(/[.,\s đ]/g,""));
-      if(!k||!(v>0))continue;
-      mine.has(k)?items[k]=Math.round(v):other++;
-    }
-    if(!Object.keys(items).length)throw new Error("Không có dòng ngân sách nào cho xe của anh.");
-    (S.budget??={})[mtMonth]=items;
-    return `Đã nạp ngân sách tháng ${mtMonth.slice(5)}/${mtMonth.slice(0,4)}: ${Object.keys(items).length} xe, tổng ${money(Object.values(items).reduce((a,x)=>a+x,0))}.`+(other?`\nBỏ qua ${other} xe không thuộc anh.`:"");
-  }
-  throw new Error("Không thấy cột 'Biển số' và 'Ngân sách'. Anh dùng nút Tải file mẫu.");
-}
 async function loadMaint(file,daily){
   const b=await readBook(file),mine=myPlates();
   if(b.names.some(n=>key(n)==="odo")&&b.names.some(n=>/^filebd/.test(key(n))))return loadBdBook(b,file,mine);
@@ -875,7 +855,7 @@ function renderMaint(){
   $("#view").innerHTML=`<div class="cards">${cards.map(c=>`<div class="card ${c[0]}">${c[1]}<b>${c[2]}</b></div>`).join("")}</div>
   <div class="bar">${[["r","🔴 Cảnh báo đỏ: quá mốc","#d93a42","#fff"],["y","🟡 Cảnh báo vàng: sắp đến mốc / đến lịch","#ffd24a","#4a3600"]].map(([k,t,bg,fg])=>`<button data-mf="${k}" style="background:${bg};color:${fg};font-size:15px;font-weight:700;padding:12px 16px;border:3px solid ${mtF.f===k?"#0d3b40":"transparent"}">${t} (${cnt(k)})</button>`).join("")}</div>
   <div class="bar">${filt.map(([k,v])=>`<button data-mf="${k}" class="${k===mtF.f?"on":""}">${v}</button>`).join("")}<input id="mtq" placeholder="Tìm biển số hoặc tài xế" value="${esc(mtF.q)}"><label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">📥 Nạp ODO hằng ngày<input type="file" id="mtday" accept=".xlsx" hidden></label><label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">📂 Nạp file kế hoạch bảo dưỡng<input type="file" id="mtfile" accept=".xlsx" hidden></label><button id="mtx" class="main">Xuất Excel</button></div>
-  <div class="bar"><b>Ngân sách tháng</b><input type="month" id="mtmonth" value="${mtMonth}"><label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">💰 Nạp kinh phí / ngân sách<input type="file" id="mtbud" accept=".xlsx" hidden></label><button id="mtbtpl">Tải file mẫu ngân sách</button></div>
+  <div class="bar"><b>Ngân sách tháng</b><input type="month" id="mtmonth" value="${mtMonth}"></div>
   <p class="hint2">Chu kỳ ${money(MAINT_INT)} km, cảnh báo vàng từ ${money(MAINT_WARN)} km kể từ mốc trước (còn 500 km). ODO lấy từ file tổng, chỉ nhận ODO mới hơn; xe không có trong file hôm sau thì giữ nguyên ODO cũ.${S.maintFrom?" File gần nhất: "+esc(S.maintFrom)+".":""}</p>`
   +`<div class="mt">${tableHtml(heads,[rows||`<tr><td colspan="8">Không có xe nào trong mục này.</td></tr>`])}</div>`;
   paint();
@@ -890,9 +870,6 @@ function renderMaint(){
   v.querySelectorAll("[data-shop]").forEach(i=>i.onchange=()=>{M[i.dataset.shop].shop=i.value.trim();save()});
   v.querySelectorAll("[data-bud]").forEach(i=>i.onchange=()=>{const n=num(i.value.replace(/\D/g,"")),items=((S.budget??={})[mtMonth]??={});n?items[i.dataset.bud]=n:delete items[i.dataset.bud];save();render()});
   $("#mtmonth").onchange=e=>{if(e.target.value)mtMonth=e.target.value;render()};
-  $("#mtbud").onchange=async e=>{const f=e.target.files[0];if(!f)return;say("Đang đọc file...");try{const m=await loadBudget(f);mtF.f="budget";save();render();say(m)}catch(err){say("⚠ "+err.message)}e.target.value=""};
-  $("#mtbtpl").onclick=()=>download(`ngan-sach-bao-duong-${mtMonth}.xlsx`,[{name:"Ngân sách",rows:[["Biển số","Ngân sách","Mức","Mốc tới","Chi phí kế hoạch"],
-    ...[...L].sort((a,b)=>rank[a.lv]-rank[b.lv]||(a.left??1e9)-(b.left??1e9)).map(x=>[x.e.plate,budgetOf(x.k)||"",MAINT_LV[x.lv],x.m?x.target:"",x.m?.plan?.cost||""])]}]);
   v.querySelectorAll("[data-modo]").forEach(b=>b.onclick=()=>{
     const k=b.dataset.modo,m=(S.maint??={})[k],s=prompt(`ODO hiện tại của xe ${mine.get(k)?.plate} (km):`,m?m.odo:"");if(s==null)return;
     const odo=num(String(s).replace(/[^\d]/g,""));if(!odo)return;

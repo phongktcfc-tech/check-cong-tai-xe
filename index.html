@@ -224,7 +224,7 @@ const $=s=>document.querySelector(s);
 const KEY="checkcong.v1";
 let S={roster:{},days:{},cars:null,phones:{},k:0.85,low:50};
 /* nén số liệu ngày thành mảng cho đỡ tốn bộ nhớ; vẫn đọc được kiểu lưu cũ */
-const F=["bks","model","mh","ma","ten","ds","cong","ar","cr","cuoc","online"];
+const F=["bks","model","mh","ma","ten","ds","cong","ar","cr","cuoc","online","vd"];
 const mapDays=(days,fn)=>Object.fromEntries(Object.entries(days||{}).map(([d,day])=>[d,Object.fromEntries(Object.entries(day).map(([id,r])=>[id,fn(r)]))]));
 const unpack=o=>({...o,days:mapDays(o.days,r=>Array.isArray(r)?Object.fromEntries(F.map((k,i)=>[k,r[i]])):r)});
 const pack=o=>JSON.stringify({...o,days:mapDays(o.days,r=>F.map(k=>r[k]))});
@@ -474,7 +474,7 @@ Không còn trong danh sách ${gone.length}: ${names(gone,old)}.`;
         if(!S.roster[id]){skipped++;others.push({id,d,ten:t.get(x,"Họ & tên"),bks:t.get(x,"Biển số"),ds:num(t.get(x,"Doanh số")),cuoc:num(t.get(x,"Số cuốc xe hoàn thành")),online:t.get(x,"Thời gian online"),cong:num(t.get(x,"Công chính"))});continue}
         (S.days[d]??={})[id]={bks:t.get(x,"Biển số"),model:t.get(x,"Model"),mh:t.get(x,"Mô hình vận doanh"),
           ma:t.get(x,"Hệ thống chấm công"),ten:t.get(x,"Tên chấm công"),ds:num(t.get(x,"Doanh số")),cong:num(t.get(x,"Công chính")),
-          ar:num(t.get(x,"Tỉ lệ nhận chuyến")),cr:num(t.get(x,"Tỷ lệ đáp ứng")),cuoc:num(t.get(x,"Số cuốc xe hoàn thành")),online:t.get(x,"Thời gian online")};
+          ar:num(t.get(x,"Tỉ lệ nhận chuyến")),cr:num(t.get(x,"Tỷ lệ đáp ứng")),cuoc:num(t.get(x,"Số cuốc xe hoàn thành")),online:t.get(x,"Thời gian online"),vd:t.get(x,"Thời gian vận doanh")};
         kept++;dates.add(d);
       }
     }
@@ -1006,45 +1006,102 @@ const hoursOf=v=>{const m=String(v??"").match(/^(\d+)h(\d+)?/);return m?+m[1]+(+
 const kyOf=d=>{const t=new Date(d+"T00:00:00Z");if(t.getUTCDate()>25)t.setUTCMonth(t.getUTCMonth()+1,1);return t.toISOString().slice(0,7)};
 /* KL nhưng giờ online từ 4 giờ trở lên */
 const klOdd=r=>r.ma==="KL"&&hoursOf(r.online)>=4;
+/* quy chế công: mỗi quy chế có khoảng ngày áp dụng và các dòng điều kiện; ngày nào đạt nhiều dòng thì lấy mức công cao nhất */
+const QC_DAY={"":"Mọi ngày",m1:"Mốc 1 (T2–T5)",m2:"Mốc 2 (T6, T7, CN, Lễ)",le:"Chỉ ngày Lễ"};
+const QC_MIN=[["ds","Doanh thu từ"],["on","Giờ online từ"],["vd","Giờ vận doanh từ"],["ar","Nhận chuyến % từ"],["cr","Đáp ứng % từ"],["cuoc","Số cuốc từ"]];
+const qcNum=v=>{const t=String(v??"").trim().replace(/[.\s](?=\d{3}(\D|$))/g,"").replace(",",".");return t===""||isNaN(+t)?null:+t};
+const qcUsable=l=>qcNum(l.cong)!==null&&QC_MIN.some(([k])=>qcNum(l[k])!==null);
+const qcFor=d=>(S.policies||[]).filter(p=>p.from&&p.from<=d&&(!p.to||d<=p.to)&&p.lines.some(qcUsable)).sort((a,b)=>b.from.localeCompare(a.from))[0];
+/* trả về số công app tính; null = chưa có quy chế hoặc thiếu dữ liệu để tính */
+function qcCong(d,r){
+  const p=qcFor(d);if(!p)return null;
+  const val={ds:r.ds,on:hoursOf(r.online),vd:r.vd?hoursOf(r.vd):null,ar:r.ar,cr:r.cr,cuoc:r.cuoc},car=key(r.model+" "+r.mh);
+  let best=0,unknown=false;
+  for(const l of p.lines.filter(qcUsable)){
+    if(l.day==="m1"&&isHigh(d)||l.day==="m2"&&!isHigh(d)||l.day==="le"&&!isHoliday(d))continue;
+    const cars=String(l.car||"").split(",").map(key).filter(Boolean);
+    if(cars.length&&!cars.some(c=>car.includes(c)))continue;
+    let ok=true,miss=false;
+    for(const[k]of QC_MIN){const min=qcNum(l[k]);if(min===null)continue;if(val[k]===null)miss=true;else if(val[k]<min)ok=false}
+    if(!ok)continue;
+    if(miss)unknown=true;else best=Math.max(best,qcNum(l.cong));
+  }
+  return unknown?null:best;
+}
+const qcDiff=(d,r)=>{const c=qcCong(d,r);return c!==null&&c!==r.cong};
+const qcBlank=()=>({cong:"1",day:"",car:""});
+function renderQc(box){
+  const list=S.policies??[];
+  box.innerHTML=`<p class="hint2">Mỗi dòng là một điều kiện để được số công đó. Ô để trống thì không xét. Một ngày đạt nhiều dòng thì lấy công cao nhất, không đạt dòng nào thì 0 công. Ô "Loại xe" gõ Mini, VF5, Limo…, cách nhau dấu phẩy, trống là mọi xe. Gõ xong là app tự lưu.</p>
+  <div class="bar"><button id="qcadd" class="main">+ Thêm quy chế</button></div>
+  ${list.map((p,i)=>`<div class="box" style="padding:12px;margin-bottom:12px" data-p="${i}">
+   <div class="bar"><input data-f="name" placeholder="Tên quy chế" value="${esc(p.name)}"><label>Từ ngày <input type="date" data-f="from" value="${p.from||""}"></label><label>Đến ngày <input type="date" data-f="to" value="${p.to||""}"></label><button data-copy>Sao chép</button><button data-del>Xoá quy chế</button></div>
+   ${!p.from||!p.lines.some(qcUsable)?'<p class="hint2" style="color:var(--red)">Chưa áp dụng: cần "Từ ngày" và ít nhất một dòng có điều kiện.</p>':""}
+   ${tableHtml(["Được công","Loại ngày","Loại xe",...QC_MIN.map(x=>x[1]),""],p.lines.map((l,j)=>`<tr data-l="${j}"><td><input data-k="cong" size="3" inputmode="decimal" value="${esc(l.cong)}"></td><td>${selHtml('data-k="day"',l.day||"",Object.entries(QC_DAY))}</td><td><input data-k="car" size="10" value="${esc(l.car||"")}"></td>${QC_MIN.map(([k])=>`<td><input data-k="${k}" size="${k==="ds"?9:4}" inputmode="decimal" value="${esc(l[k]??"")}"></td>`).join("")}<td><button data-rm>✕</button></td></tr>`))}
+   <div class="bar"><button data-line>+ Thêm dòng</button></div></div>`).join("")||"<p>Chưa có quy chế nào. Bấm + Thêm quy chế.</p>"}`;
+  const done=()=>{save();render()};
+  box.querySelector("#qcadd").onclick=()=>{const d=ccData().dates;(S.policies??=[]).unshift({name:"Quy chế mới",from:d[0]||"",to:"",lines:[qcBlank()]});done()};
+  box.querySelectorAll("[data-p]").forEach(el=>{
+    const i=+el.dataset.p,p=S.policies[i];
+    el.querySelectorAll("[data-f]").forEach(x=>x.onchange=()=>{p[x.dataset.f]=x.value;save();if(x.dataset.f!=="name")render()});
+    el.querySelectorAll("[data-l]").forEach(tr=>{
+      const l=p.lines[+tr.dataset.l];
+      tr.querySelectorAll("[data-k]").forEach(x=>x.onchange=()=>{l[x.dataset.k]=x.value;save()});
+      tr.querySelector("[data-rm]").onclick=()=>{p.lines.splice(+tr.dataset.l,1);done()};
+    });
+    el.querySelector("[data-line]").onclick=()=>{p.lines.push(qcBlank());done()};
+    el.querySelector("[data-copy]").onclick=()=>{S.policies.unshift({...structuredClone(p),name:p.name+" (bản sao)",from:"",to:""});done()};
+    el.querySelector("[data-del]").onclick=()=>{if(confirm(`Xoá "${p.name}"?`)){S.policies.splice(i,1);done()}};
+  });
+}
 function ccData(){
   const all=Object.keys(S.days).sort(),kys=[...new Set(all.map(kyOf))].reverse();
   if(!kys.includes(ccF.ky))ccF.ky=kys[0];
   const dates=all.filter(d=>kyOf(d)===ccF.ky);
   const list=Object.entries(S.roster).map(([id,x])=>{
-    const o={id,ten:x.ten,bks:plateOf(id),days:dates.map(d=>S.days[d][id]),cong:0,kl:0,odd:0,off:0,has:0};
+    const o={id,ten:x.ten,bks:plateOf(id),days:dates.map(d=>S.days[d][id]),cong:0,kl:0,odd:0,off:0,has:0,app:0,calc:0,diff:0};
     for(const r of o.days){if(!r)continue;o.has++;o.cong+=r.cong;if(r.ma==="KL")o.kl++;else if(!r.cong)o.off++;if(klOdd(r))o.odd++}
-    o.cong=Math.round(o.cong*100)/100;return o;
+    o.days.forEach((r,i)=>{if(!r)return;const c=qcCong(dates[i],r);if(c===null)return;o.calc++;o.app+=c;if(c!==r.cong)o.diff++});
+    o.cong=Math.round(o.cong*100)/100;o.app=Math.round(o.app*100)/100;return o;
   }).filter(o=>o.has).sort((a,b)=>a.ten.localeCompare(b.ten,"vi"));
   const odd=[];dates.forEach((d,i)=>list.forEach(o=>{const r=o.days[i];if(r&&klOdd(r))odd.push({d,o,r})}));
-  return {kys,dates,list,odd};
+  const diff=[];dates.forEach((d,i)=>list.forEach(o=>{const r=o.days[i];if(r&&qcDiff(d,r))diff.push({d,o,r,app:qcCong(d,r)})}));
+  return {kys,dates,list,odd,diff};
 }
 function renderCC(){
-  const {kys,dates,list,odd}=ccData(),q=key(ccF.q),match=o=>!q||key(o.ten+o.id+o.bks).includes(q);
+  const {kys,dates,list,odd,diff}=ccData(),q=key(ccF.q),match=o=>!q||key(o.ten+o.id+o.bks).includes(q);
   const show=list.filter(match).filter(o=>!ccF.show||o[ccF.show]>0);
-  const oddShow=odd.filter(x=>match(x.o)).reverse();
+  const oddShow=odd.filter(x=>match(x.o)).reverse(),diffShow=diff.filter(x=>match(x.o)).reverse(),hasQc=list.some(o=>o.calc);
   const kyName=k=>"Kỳ tháng "+k.slice(5)+"/"+k.slice(0,4);
-  const cards=[["","Tài xế",list.length],["g","Tổng công",Math.round(list.reduce((a,o)=>a+o.cong,0)*100)/100],["y","Ngày mã KL",list.reduce((a,o)=>a+o.kl,0)],["r","KL mà online từ 4 giờ",odd.length],["","Ngày nghỉ / khác (0 công)",list.reduce((a,o)=>a+o.off,0)]];
+  const cards=[["","Tài xế",list.length],["g","Tổng công",Math.round(list.reduce((a,o)=>a+o.cong,0)*100)/100],["y","Ngày mã KL",list.reduce((a,o)=>a+o.kl,0)],["r","KL mà online từ 4 giờ",odd.length],["","Ngày nghỉ / khác (0 công)",list.reduce((a,o)=>a+o.off,0)],...(hasQc?[["g","Công app tính theo quy chế",Math.round(list.reduce((a,o)=>a+o.app,0)*100)/100],["r","Ngày lệch công",diff.length]]:[])];
   $("#view").innerHTML=`<div class="cards">${cards.map(c=>`<div class="card ${c[0]}">${c[1]}<b>${c[2]}</b></div>`).join("")}</div>
-  <div class="bar"><button data-cv="grid" class="${ccF.view==="grid"?"on":""}">Bảng theo ngày</button><button data-cv="odd" class="${ccF.view==="odd"?"on":""}">KL bất thường (${odd.length})</button>
+  <div class="bar"><button data-cv="grid" class="${ccF.view==="grid"?"on":""}">Bảng theo ngày</button><button data-cv="odd" class="${ccF.view==="odd"?"on":""}">KL bất thường (${odd.length})</button><button data-cv="diff" class="${ccF.view==="diff"?"on":""}">Lệch công (${diff.length})</button><button data-cv="qc" class="${ccF.view==="qc"?"on":""}">📜 Quy chế công</button>
   ${selHtml('id="ccky"',ccF.ky,kys.map(k=>[k,kyName(k)]))}<input id="ccq" placeholder="Tìm tên, mã, biển số" value="${esc(ccF.q)}">
-  ${ccF.view==="grid"?selHtml('id="ccs"',ccF.show,[["","Tất cả tài xế"],["odd","Có KL bất thường"],["kl","Có ngày KL"],["off","Có ngày nghỉ"]]):""}<button id="ccx" class="main">Xuất Excel</button></div>
+  ${ccF.view==="grid"?selHtml('id="ccs"',ccF.show,[["","Tất cả tài xế"],["odd","Có KL bất thường"],["kl","Có ngày KL"],["off","Có ngày nghỉ"],["diff","Có ngày lệch công"]]):""}<button id="ccx" class="main">Xuất Excel</button></div>
   <p class="hint2">Mã lấy từ cột "Hệ thống chấm công" của file công. Ô xanh: có công. Ô vàng: KL. Ô đỏ: KL nhưng giờ online từ 4 giờ trở lên, nên hỏi lại công ty.</p><div id="ccg"></div>`;
   const box=$("#ccg");
-  if(ccF.view==="odd"){
+  if(ccF.view==="qc")renderQc(box);
+  else if(ccF.view==="diff"){
+    box.innerHTML=diffShow.length?tableHtml(["Ngày","Tài xế","Mã SAP","Mã","Công công ty","Công app","Doanh số","Giờ online","Giờ vận doanh","Nhận / đáp ứng","Số cuốc"],
+      diffShow.map(({d,o,r,app})=>`<tr><td>${dmy(d)}</td><td>${esc(o.ten)}${contact(o.id)}</td><td>${esc(o.id)}</td><td>${esc(r.ma)}</td><td class="n">${r.cong}</td><td class="n"><b>${app}</b></td><td class="n">${money(r.ds)}</td><td class="n">${esc(r.online)}</td><td class="n">${esc(r.vd||"")}</td><td class="n">${r.ar}% / ${r.cr}%</td><td class="n">${r.cuoc}</td></tr>`))
+      :`<p>${hasQc?"Không có ngày nào lệch.":'Chưa có quy chế áp dụng cho kỳ này. Bấm "📜 Quy chế công" để nhập. Nếu quy chế xét giờ vận doanh thì anh nạp lại file công.'}</p>`;
+  }
+  else if(ccF.view==="odd"){
     box.innerHTML=oddShow.length?tableHtml(["Ngày","Tài xế","Mã SAP","Biển số","Mã","Giờ online","Doanh số","Công"],
       oddShow.map(({d,o,r})=>`<tr><td>${dmy(d)}</td><td>${esc(o.ten)}${contact(o.id)}</td><td>${esc(o.id)}</td><td>${esc(r.bks||o.bks)}</td><td>${esc(r.ma)}</td><td class="n">${esc(r.online)}</td><td class="n">${money(r.ds)}</td><td class="n">${r.cong}</td></tr>`)):"<p>Không có ngày nào.</p>";
   }else{
-    const cell=r=>{if(!r)return "<td></td>";const c=klOdd(r)?"f":r.ma==="KL"?"kl":r.cong?"ok":"off";
-      return `<td class="${c}" title="${esc(`${r.ten} · online ${r.online} · doanh số ${money(r.ds)}`)}">${esc(r.ma||"?")}${c==="f"?`<small>${esc(r.online)}</small>`:""}</td>`};
-    gridTable(box,["Tài xế","Công","Ngày KL","KL ≥4h","Nghỉ",...dates.map(d=>`${dm(d)}<br><small>${DOW_S[new Date(d+"T00:00:00Z").getUTCDay()]}</small>`)],
-      show.map(o=>`<tr><td class="name">${esc(o.ten)}<small>${esc(o.id)} · ${esc(o.bks)}</small></td><td class="n"><b>${o.cong}</b></td><td class="n">${o.kl||""}</td><td class="n">${o.odd?`<b class="bad">${o.odd}</b>`:""}</td><td class="n">${o.off||""}</td>${o.days.map(cell).join("")}</tr>`),5,0);
+    const cell=(r,i)=>{if(!r)return "<td></td>";const c=klOdd(r)?"f":r.ma==="KL"?"kl":r.cong?"ok":"off";
+      return `<td class="${c}" title="${esc(`${r.ten} · online ${r.online} · doanh số ${money(r.ds)}`)}">${esc(r.ma||"?")}${c==="f"?`<small>${esc(r.online)}</small>`:""}${qcDiff(dates[i],r)?`<small style="color:#6b2fb3;font-weight:700">app: ${qcCong(dates[i],r)}</small>`:""}</td>`};
+    gridTable(box,["Tài xế","Công","Công app","Lệch","Ngày KL","KL ≥4h","Nghỉ",...dates.map(d=>`${dm(d)}<br><small>${DOW_S[new Date(d+"T00:00:00Z").getUTCDay()]}</small>`)],
+      show.map(o=>`<tr><td class="name">${esc(o.ten)}<small>${esc(o.id)} · ${esc(o.bks)}</small></td><td class="n"><b>${o.cong}</b></td><td class="n">${o.calc?o.app:""}</td><td class="n">${o.diff||""}</td><td class="n">${o.kl||""}</td><td class="n">${o.odd?`<b class="bad">${o.odd}</b>`:""}</td><td class="n">${o.off||""}</td>${o.days.map(cell).join("")}</tr>`),7,0);
   }
   $("#view").querySelectorAll("[data-cv]").forEach(b=>b.onclick=()=>{ccF.view=b.dataset.cv;render()});
   $("#ccky").onchange=e=>{ccF.ky=e.target.value;render()};
   if($("#ccs"))$("#ccs").onchange=e=>{ccF.show=e.target.value;render()};
   $("#ccq").oninput=e=>{ccF.q=e.target.value;const p=e.target.selectionStart;render();const i=$("#ccq");i.focus();i.setSelectionRange(p,p)};
   $("#ccx").onclick=()=>download(`cham-cong-${ccF.ky}.xlsx`,[
-    {name:"Mã theo ngày",rows:[["Mã SAP","Họ tên","Biển số","Công","Ngày KL","KL từ 4 giờ","Ngày nghỉ",...dates.map(dmyPlain)],...show.map(o=>[o.id,o.ten,o.bks,o.cong,o.kl,o.odd,o.off,...o.days.map(r=>r?r.ma:"")])]},
+    {name:"Mã theo ngày",rows:[["Mã SAP","Họ tên","Biển số","Công","Công app","Ngày lệch","Ngày KL","KL từ 4 giờ","Ngày nghỉ",...dates.map(dmyPlain)],...show.map(o=>[o.id,o.ten,o.bks,o.cong,o.calc?o.app:"",o.calc?o.diff:"",o.kl,o.odd,o.off,...o.days.map(r=>r?r.ma:"")])]},
+    {name:"Lệch công",rows:[["Ngày","Mã SAP","Họ tên","Mã","Công công ty","Công app","Doanh số","Giờ online","Giờ vận doanh","Nhận chuyến %","Đáp ứng %","Số cuốc"],...diffShow.map(({d,o,r,app})=>[dmyPlain(d),o.id,o.ten,r.ma,r.cong,app,r.ds,r.online,r.vd||"",r.ar,r.cr,r.cuoc])]},
     {name:"KL bất thường",rows:[["Ngày","Mã SAP","Họ tên","Số điện thoại","Biển số","Mã","Giờ online","Doanh số","Công"],...oddShow.map(({d,o,r})=>[dmyPlain(d),o.id,o.ten,S.phones[o.id]||"",r.bks||o.bks,r.ma,r.online,r.ds,r.cong])]}]);
 }
 
@@ -1927,7 +1984,7 @@ function backupSheets(){
       ...Object.entries(S.roster).map(([id,x])=>[id,x.ten,x.bks||"",x.model||"",x.rto?"RTO":"",S.phones[id]||""])]},
     {name:"Người ngoài theo ngày",rows:[["Ngày","Mã SAP","Họ tên","Biển số","Doanh số","Cuốc","Online","Công"],
       ...Object.entries(S.others||{}).flatMap(([d,day])=>Object.entries(day).map(([id,r])=>[d,id,r.ten,r.bks,r.ds,r.cuoc,r.online||"",r.cong]))]},
-    {name:"Số liệu ngày",rows:[["Ngày","Mã SAP","Họ tên","Biển số","Model","Mô hình","Mã công","Tên công","Doanh số","Công chính","Nhận chuyến %","Đáp ứng %","Số cuốc","Online"],
+    {name:"Số liệu ngày",rows:[["Ngày","Mã SAP","Họ tên","Biển số","Model","Mô hình","Mã công","Tên công","Doanh số","Công chính","Nhận chuyến %","Đáp ứng %","Số cuốc","Online","Vận doanh"],
       ...Object.keys(S.days).sort().flatMap(d=>Object.entries(S.days[d]).map(([id,r])=>[d,id,name(id),...F.map(k=>r[k]??"")]))]},
     ...(S.carsGen?S.cars.map(t=>({name:"Xe - "+t.name,rows:[t.head,...t.rows]})):[]),
     ...(S.fleet?flSheets(S.fleet):[]),
@@ -1937,7 +1994,7 @@ function backupSheets(){
     {name:"Phân loại tài xế",rows:[["Mã SAP","Loại","Họ tên","Số điện thoại","Biển số","Depot","Tổ xe","Hợp đồng","Tài khoản"],...Object.entries(S.types||{}).map(([id,x])=>[id,x.t==="rto"?"Car Rent to Own":"Car",x.ten,x.phone,x.bks,x.depot,x.team,x.con,x.acc])]},
     {name:"Bảo dưỡng",rows:[["Biển số","Dòng xe","ODO","Ngày lấy ODO","ODO tb/ngày","Mốc đã bảo dưỡng","ODO lần trước","Ngày lần trước"],...Object.values(S.maint||{}).map(m=>[m.plate,m.model,m.odo,m.date,m.avg,m.done,m.prev??"",m.prevDate??""])]},
     {name:"Đã liên hệ",rows:[["Việc","Ngày đánh dấu"],...Object.entries(S.done||{})]},
-    {name:"Cài đặt",rows:[["Mục","Giá trị"],["Hệ số khoán",S.k],["Mức đạt trong ngày",S.pass??0.5],["Ngày Lễ Tết",S.holidays??HOLIDAYS],["Ngưỡng đỏ %",S.low],["Ngày sao lưu",S.backupAt]]}];
+    {name:"Cài đặt",rows:[["Mục","Giá trị"],["Hệ số khoán",S.k],["Mức đạt trong ngày",S.pass??0.5],["Ngày Lễ Tết",S.holidays??HOLIDAYS],["Ngưỡng đỏ %",S.low],["Ngày sao lưu",S.backupAt],["Quy chế công",JSON.stringify(S.policies||[])]]}];
   return sheets;
 }
 const anyDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?v:isoDate(v);
@@ -1974,6 +2031,7 @@ async function readBackup(file){
     if(k==="Hệ số khoán")o.k=num(v)||0.85;
     if(k==="Mức đạt trong ngày")o.pass=num(v)||0.5;
     if(k==="Ngày Lễ Tết")o.holidays=String(v??"");
+    if(k==="Quy chế công"){try{o.policies=JSON.parse(v)}catch(e){}}
     if(k==="Ngưỡng đỏ %")o.low=num(v);
     if(k==="Ngày sao lưu"&&anyDate(v))o.backupAt=anyDate(v);
   }

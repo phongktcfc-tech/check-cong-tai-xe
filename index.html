@@ -172,6 +172,7 @@ body.locked .form{grid-template-columns:1fr}
 .grid td.f{background:#fde7e8!important;color:#b3262b}
 .grid td.off{color:#8aa3a8}
 .grid td.ok{background:#e9f7ee!important}
+.grid td.kl{background:#fff3d1!important}
 .grid td.f small{color:#b3262b}
 .today-alert{background:#fde7e8;color:#b3262b;border-radius:12px;padding:10px 14px;margin:0 0 12px;font-size:15px}.today-alert.ok{background:#e2f6ea;color:#1f7a46}
 tr.new>td{background:#fff4cc!important}
@@ -836,7 +837,7 @@ function renderGiao(){
     {name:"Xe chưa có tài xế",rows:[["Mức","Biển số","Số khung","Dòng xe","Trạng thái cấp 2","Trạng thái cấp 3","Khách nhận"],...free.map(({c,st,to})=>[st.text,c.plate,c.vin,c.model,c.l2,c.l3,to?.name||""])]}]);
 }
 
-const TABS={car:"🚖 Car",rto:"🔑 Car Rent to Own",giao:"🚚 Giao xe RTO",today:"📞 Cần gọi",byCar:"🚕 Doanh thu theo xe",byDriver:"👤 Doanh thu theo tài xế",zalo:"💬 Tin nhắn Zalo",maint:"🔧 Bảo dưỡng"};
+const TABS={car:"🚖 Car",rto:"🔑 Car Rent to Own",giao:"🚚 Giao xe RTO",today:"📞 Cần gọi",cc:"🗓 Chấm công",byCar:"🚕 Doanh thu theo xe",byDriver:"👤 Doanh thu theo tài xế",zalo:"💬 Tin nhắn Zalo",maint:"🔧 Bảo dưỡng"};
 const LV={r:"Viết tờ trình",y:"Gọi nhắc",b:"Cần xem xét",1:"Thiếu hôm nay",g:"Đạt",o:"Nghỉ",t:"RTO"};
 const LV_CLASS={t:"b",1:"y"};
 const shortOf=L=>L.filter(x=>x.short).sort((a,b)=>(b.warn?.rank||0)-(a.warn?.rank||0)||a.ds-b.ds);
@@ -897,6 +898,7 @@ function render(){
   if(tab==="maint")return renderMaint();
   if(tab==="zalo"&&zaloSub==="maint")return renderZaloMaint();
   if(!dates.length){$("#view").innerHTML=(tab==="zalo"?zaloSubBar():"")+"<p>Nạp file ở ô 1 rồi ô 2 để xem kết quả.</p>";if(tab==="zalo")zaloSubBind();return}
+  if(tab==="cc")return renderCC();
   ({today:renderToday,byCar:renderVehicle,byDriver:renderDriver,zalo:renderZalo})[tab](S.sel);
 }
 const tableHtml=(head,rows)=>`<div class="box"><table><tr>${head.map(h=>`<th>${h}</th>`).join("")}</tr>${rows.join("")}</table></div>`;
@@ -997,6 +999,55 @@ function gridTable(el,head,rows,fixed,nameCol){
   box.insertAdjacentHTML("beforebegin",`<style>${css}</style>`);
   if(pos){box.scrollLeft=pos[0];box.scrollTop=pos[1]}else box.scrollLeft=box.scrollWidth;
 }
+/* ---------- chấm công: mã "Hệ thống chấm công" theo từng ngày ---------- */
+let ccF={q:"",ky:"",view:"grid",show:""};
+const hoursOf=v=>{const m=String(v??"").match(/^(\d+)h(\d+)?/);return m?+m[1]+(+m[2]||0)/60:0};
+/* kỳ công tính từ ngày 26 tháng trước đến 25 tháng này */
+const kyOf=d=>{const t=new Date(d+"T00:00:00Z");if(t.getUTCDate()>25)t.setUTCMonth(t.getUTCMonth()+1,1);return t.toISOString().slice(0,7)};
+/* KL nhưng giờ online từ 4 giờ trở lên */
+const klOdd=r=>r.ma==="KL"&&hoursOf(r.online)>=4;
+function ccData(){
+  const all=Object.keys(S.days).sort(),kys=[...new Set(all.map(kyOf))].reverse();
+  if(!kys.includes(ccF.ky))ccF.ky=kys[0];
+  const dates=all.filter(d=>kyOf(d)===ccF.ky);
+  const list=Object.entries(S.roster).map(([id,x])=>{
+    const o={id,ten:x.ten,bks:plateOf(id),days:dates.map(d=>S.days[d][id]),cong:0,kl:0,odd:0,off:0,has:0};
+    for(const r of o.days){if(!r)continue;o.has++;o.cong+=r.cong;if(r.ma==="KL")o.kl++;else if(!r.cong)o.off++;if(klOdd(r))o.odd++}
+    o.cong=Math.round(o.cong*100)/100;return o;
+  }).filter(o=>o.has).sort((a,b)=>a.ten.localeCompare(b.ten,"vi"));
+  const odd=[];dates.forEach((d,i)=>list.forEach(o=>{const r=o.days[i];if(r&&klOdd(r))odd.push({d,o,r})}));
+  return {kys,dates,list,odd};
+}
+function renderCC(){
+  const {kys,dates,list,odd}=ccData(),q=key(ccF.q),match=o=>!q||key(o.ten+o.id+o.bks).includes(q);
+  const show=list.filter(match).filter(o=>!ccF.show||o[ccF.show]>0);
+  const oddShow=odd.filter(x=>match(x.o)).reverse();
+  const kyName=k=>"Kỳ tháng "+k.slice(5)+"/"+k.slice(0,4);
+  const cards=[["","Tài xế",list.length],["g","Tổng công",Math.round(list.reduce((a,o)=>a+o.cong,0)*100)/100],["y","Ngày mã KL",list.reduce((a,o)=>a+o.kl,0)],["r","KL mà online từ 4 giờ",odd.length],["","Ngày nghỉ / khác (0 công)",list.reduce((a,o)=>a+o.off,0)]];
+  $("#view").innerHTML=`<div class="cards">${cards.map(c=>`<div class="card ${c[0]}">${c[1]}<b>${c[2]}</b></div>`).join("")}</div>
+  <div class="bar"><button data-cv="grid" class="${ccF.view==="grid"?"on":""}">Bảng theo ngày</button><button data-cv="odd" class="${ccF.view==="odd"?"on":""}">KL bất thường (${odd.length})</button>
+  ${selHtml('id="ccky"',ccF.ky,kys.map(k=>[k,kyName(k)]))}<input id="ccq" placeholder="Tìm tên, mã, biển số" value="${esc(ccF.q)}">
+  ${ccF.view==="grid"?selHtml('id="ccs"',ccF.show,[["","Tất cả tài xế"],["odd","Có KL bất thường"],["kl","Có ngày KL"],["off","Có ngày nghỉ"]]):""}<button id="ccx" class="main">Xuất Excel</button></div>
+  <p class="hint2">Mã lấy từ cột "Hệ thống chấm công" của file công. Ô xanh: có công. Ô vàng: KL. Ô đỏ: KL nhưng giờ online từ 4 giờ trở lên, nên hỏi lại công ty.</p><div id="ccg"></div>`;
+  const box=$("#ccg");
+  if(ccF.view==="odd"){
+    box.innerHTML=oddShow.length?tableHtml(["Ngày","Tài xế","Mã SAP","Biển số","Mã","Giờ online","Doanh số","Công"],
+      oddShow.map(({d,o,r})=>`<tr><td>${dmy(d)}</td><td>${esc(o.ten)}${contact(o.id)}</td><td>${esc(o.id)}</td><td>${esc(r.bks||o.bks)}</td><td>${esc(r.ma)}</td><td class="n">${esc(r.online)}</td><td class="n">${money(r.ds)}</td><td class="n">${r.cong}</td></tr>`)):"<p>Không có ngày nào.</p>";
+  }else{
+    const cell=r=>{if(!r)return "<td></td>";const c=klOdd(r)?"f":r.ma==="KL"?"kl":r.cong?"ok":"off";
+      return `<td class="${c}" title="${esc(`${r.ten} · online ${r.online} · doanh số ${money(r.ds)}`)}">${esc(r.ma||"?")}${c==="f"?`<small>${esc(r.online)}</small>`:""}</td>`};
+    gridTable(box,["Tài xế","Công","Ngày KL","KL ≥4h","Nghỉ",...dates.map(d=>`${dm(d)}<br><small>${DOW_S[new Date(d+"T00:00:00Z").getUTCDay()]}</small>`)],
+      show.map(o=>`<tr><td class="name">${esc(o.ten)}<small>${esc(o.id)} · ${esc(o.bks)}</small></td><td class="n"><b>${o.cong}</b></td><td class="n">${o.kl||""}</td><td class="n">${o.odd?`<b class="bad">${o.odd}</b>`:""}</td><td class="n">${o.off||""}</td>${o.days.map(cell).join("")}</tr>`),5,0);
+  }
+  $("#view").querySelectorAll("[data-cv]").forEach(b=>b.onclick=()=>{ccF.view=b.dataset.cv;render()});
+  $("#ccky").onchange=e=>{ccF.ky=e.target.value;render()};
+  if($("#ccs"))$("#ccs").onchange=e=>{ccF.show=e.target.value;render()};
+  $("#ccq").oninput=e=>{ccF.q=e.target.value;const p=e.target.selectionStart;render();const i=$("#ccq");i.focus();i.setSelectionRange(p,p)};
+  $("#ccx").onclick=()=>download(`cham-cong-${ccF.ky}.xlsx`,[
+    {name:"Mã theo ngày",rows:[["Mã SAP","Họ tên","Biển số","Công","Ngày KL","KL từ 4 giờ","Ngày nghỉ",...dates.map(dmyPlain)],...show.map(o=>[o.id,o.ten,o.bks,o.cong,o.kl,o.odd,o.off,...o.days.map(r=>r?r.ma:"")])]},
+    {name:"KL bất thường",rows:[["Ngày","Mã SAP","Họ tên","Số điện thoại","Biển số","Mã","Giờ online","Doanh số","Công"],...oddShow.map(({d,o,r})=>[dmyPlain(d),o.id,o.ten,S.phones[o.id]||"",r.bks||o.bks,r.ma,r.online,r.ds,r.cong])]}]);
+}
+
 /* ---------- chi tiết một tài xế theo từng ngày (để đối chất) ---------- */
 function driverDetail(id){
   const r=S.roster[id];if(!r)return;

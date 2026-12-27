@@ -1030,10 +1030,54 @@ function qcCong(d,r){
 }
 const qcDiff=(d,r)=>{const c=qcCong(d,r);return c!==null&&c!==r.cong};
 const qcBlank=()=>({cong:"1",day:"",car:""});
+/* file mẫu Excel: mỗi dòng là một điều kiện; cùng tên quy chế thì gộp lại */
+const QC_HEAD=["Tên quy chế","Từ ngày","Đến ngày","Được công","Loại ngày","Loại xe",...QC_MIN.map(x=>x[1])];
+const QC_DAYNAME={"":"Mọi ngày",m1:"Mốc 1",m2:"Mốc 2",le:"Lễ"};
+function qcSheets(){
+  const day=d=>d?dmyPlain(d):"";
+  return [{name:"Quy chế",rows:[QC_HEAD,...(S.policies||[]).flatMap(p=>p.lines.map(l=>[p.name,day(p.from),day(p.to),l.cong,QC_DAYNAME[l.day||""],l.car||"",...QC_MIN.map(([k])=>l[k]??"")]))]},
+    {name:"Hướng dẫn",rows:[["Điền vào sheet Quy chế, không đổi dòng tiêu đề. Sheet này chỉ để xem, app không đọc."],
+      ["Ngày ghi dạng ngày/tháng/năm. Đến ngày để trống là áp dụng tiếp."],["Loại ngày: Mọi ngày, Mốc 1 (T2–T5), Mốc 2 (T6, T7, CN, Lễ), Lễ."],
+      ["Ô điều kiện để trống thì không xét. Giờ ghi bằng số, ví dụ 4 hoặc 4,5."],["Nạp file: quy chế trùng tên được thay mới, quy chế khác giữ nguyên."],[""],["Ví dụ:"],QC_HEAD,
+      ["Quy chế mẫu","26/11/2026","25/12/2026",1,"Mọi ngày","",500000],["Quy chế mẫu","26/11/2026","25/12/2026",0.5,"Mọi ngày","","",4]]}];
+}
+async function loadQc(file){
+  const b=await readBook(file);
+  for(const n of b.names){
+    if(n==="Hướng dẫn")continue;
+    const rows=Array.from(await b.rows(n),r=>Array.from(r||[],v=>v??""));
+    const h=rows.slice(0,10).findIndex(r=>r.some(c=>key(c)==="duoccong")&&r.some(c=>key(c)==="tungay"));
+    if(h<0)continue;
+    const head=rows[h].map(key),iCol=QC_HEAD.map(c=>head.indexOf(key(c))),found=new Map(),bad=[];
+    rows.slice(h+1).forEach((row,i)=>{
+      const v=iCol.map(c=>c<0?"":row[c]??"");
+      if(v.every(x=>String(x).trim()===""))return;
+      const err=t=>bad.push(`Dòng ${h+i+2}: ${t}`);
+      const name=String(v[0]).trim()||"Quy chế từ file",from=anyDate(v[1]),to=String(v[2]).trim()?anyDate(v[2]):"";
+      const dk=key(v[4]),day=!dk||dk==="moingay"?"":dk.startsWith("moc1")?"m1":dk.startsWith("moc2")?"m2":dk.includes("le")?"le":null;
+      const l={cong:String(v[3]).trim(),day:day||"",car:String(v[5]).trim()};
+      QC_MIN.forEach(([k],j)=>{const t=String(v[6+j]).trim();if(t==="")return;if(qcNum(t)===null)err(`"${QC_MIN[j][1]}" không phải số (${t})`);else l[k]=t});
+      if(!from)err("thiếu hoặc sai Từ ngày");
+      if(to===null||to===undefined)err("sai Đến ngày");
+      if(day===null)err("Loại ngày không hiểu: "+v[4]);
+      if(qcNum(l.cong)===null)err("thiếu số công");
+      else if(!QC_MIN.some(([k])=>k in l))err("chưa có điều kiện nào");
+      const p=found.get(name)??{name,from,to,lines:[]};
+      if(p.from!==from||p.to!==to)err("cùng tên quy chế nhưng khác khoảng ngày");
+      p.lines.push(l);found.set(name,p);
+    });
+    if(bad.length)throw new Error("File quy chế có lỗi, app chưa nạp gì:\n"+bad.slice(0,10).join("\n"));
+    if(!found.size)throw new Error("Sheet Quy chế chưa có dòng nào.");
+    S.policies=[...found.values(),...(S.policies||[]).filter(p=>!found.has(p.name))];
+    return `Đã nạp ${found.size} quy chế: ${[...found.keys()].join(", ")}.`;
+  }
+  throw new Error("Không thấy cột 'Từ ngày' và 'Được công'. Anh dùng nút Tải file mẫu.");
+}
 function renderQc(box){
   const list=S.policies??[];
   box.innerHTML=`<p class="hint2">Mỗi dòng là một điều kiện để được số công đó. Ô để trống thì không xét. Một ngày đạt nhiều dòng thì lấy công cao nhất, không đạt dòng nào thì 0 công. Ô "Loại xe" gõ Mini, VF5, Limo…, cách nhau dấu phẩy, trống là mọi xe. Gõ xong là app tự lưu.</p>
-  <div class="bar"><button id="qcadd" class="main">+ Thêm quy chế</button></div>
+  <div class="bar"><button id="qcadd" class="main">+ Thêm quy chế</button><label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">📂 Nạp quy chế (Excel)<input type="file" id="qcfile" accept=".xlsx" hidden></label><button id="qctpl">Tải file mẫu</button></div>
+  ${list.some(p=>p.lines.some(l=>qcNum(l.vd)!==null))&&Object.values(S.days).some(day=>Object.values(day).some(r=>!r.vd))?'<p class="hint2" style="color:var(--red)">Quy chế có xét giờ vận doanh nhưng một số ngày chưa có số này. Anh nạp lại file công ở ô 2.</p>':""}
   ${list.map((p,i)=>`<div class="box" style="padding:12px;margin-bottom:12px" data-p="${i}">
    <div class="bar"><input data-f="name" placeholder="Tên quy chế" value="${esc(p.name)}"><label>Từ ngày <input type="date" data-f="from" value="${p.from||""}"></label><label>Đến ngày <input type="date" data-f="to" value="${p.to||""}"></label><button data-copy>Sao chép</button><button data-del>Xoá quy chế</button></div>
    ${!p.from||!p.lines.some(qcUsable)?'<p class="hint2" style="color:var(--red)">Chưa áp dụng: cần "Từ ngày" và ít nhất một dòng có điều kiện.</p>':""}
@@ -1041,6 +1085,8 @@ function renderQc(box){
    <div class="bar"><button data-line>+ Thêm dòng</button></div></div>`).join("")||"<p>Chưa có quy chế nào. Bấm + Thêm quy chế.</p>"}`;
   const done=()=>{save();render()};
   box.querySelector("#qcadd").onclick=()=>{const d=ccData().dates;(S.policies??=[]).unshift({name:"Quy chế mới",from:d[0]||"",to:"",lines:[qcBlank()]});done()};
+  box.querySelector("#qctpl").onclick=()=>download("quy-che-cong.xlsx",qcSheets());
+  box.querySelector("#qcfile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;say("Đang đọc file...");try{const m=await loadQc(f);done();say(m)}catch(x){say("⚠ "+x.message)}};
   box.querySelectorAll("[data-p]").forEach(el=>{
     const i=+el.dataset.p,p=S.policies[i];
     el.querySelectorAll("[data-f]").forEach(x=>x.onchange=()=>{p[x.dataset.f]=x.value;save();if(x.dataset.f!=="name")render()});

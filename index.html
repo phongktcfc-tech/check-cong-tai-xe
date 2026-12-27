@@ -53,6 +53,8 @@ table{border-collapse:collapse;width:100%;white-space:nowrap}
 th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
 th{position:sticky;top:0;background:#e3f2f1}
 td.n{text-align:right;font-variant-numeric:tabular-nums}
+.mt th select{display:block;width:100%;max-width:150px;margin-top:4px;padding:4px 6px;font-size:12px;font-weight:400}.mt th{vertical-align:top}
+@media(max-width:760px){.mt tr:first-child{display:flex;flex-wrap:wrap;gap:8px;padding:8px}.mt th{position:static;display:block;flex:1 1 140px;padding:0;background:none;border:0;font-size:12px}.mt th select{max-width:none}}
 .mt .stack{display:flex;flex-direction:column;gap:3px}.mt .stack>.tag{align-self:flex-start}.mt td.n .stack{align-items:flex-end}.mt small{display:block}.mt input{width:100%;min-width:80px;max-width:140px;padding:5px 8px}
 @media(min-width:761px){.mt table{white-space:normal}.mt th,.mt td{padding:6px 5px;font-size:13px;vertical-align:middle}.mt button{padding:6px 8px;font-size:12px}.mt .contact{display:flex;flex-wrap:wrap;gap:4px}.mt .contact a{margin:0}.mt td .stack b,.mt td.n .stack{white-space:nowrap}}
 .tag.b{background:#e6eefc;color:#2f5fb3}.tag.n{background:#eef2f2;color:#4d6b71}
@@ -825,14 +827,24 @@ const maintOf=m=>{
   return {target,left,since,due,lv};
 };
 const MAINT_LV={r:"Quá mốc, đi bảo dưỡng",y:"Cần đi bảo dưỡng",g:"Chưa đến mốc",n:"Chưa có ODO"};
-let mtF={q:"",f:"all"};
+let mtF={q:"",f:"all",col:{}};
+/* lọc theo từng cột của bảng bảo dưỡng */
+const MT_COL={
+  model:x=>x.m?.model||"",
+  drv:x=>x.e.names.length?"co":"chua",
+  odo:x=>!x.m?"none":x.m.date===new Date().toLocaleDateString("sv")?"new":"old",
+  target:x=>x.m?String(x.target):"",
+  plan:x=>{const p=x.m?.plan;return !p?"none":x.m.done>=p.level?"done":p.date<new Date().toLocaleDateString("sv")?"late":"next"},
+  bud:x=>budgetOf(x.k)>0?"co":"chua",
+  shop:x=>x.m?.shop||"-"
+};
 function renderMaint(){
   const mine=myPlates(),M=S.maint||{},today=new Date().toLocaleDateString("sv");
   const L=[...mine.entries()].map(([k,e])=>{const m=M[k];return {k,e,m,...(m?maintOf(m):{lv:"n"})}});
   const cnt=lv=>L.filter(x=>x.lv===lv).length,q=key(mtF.q);
   const pick={budget:x=>budgetOf(x.k)>0,all:()=>true,alert:x=>x.lv==="r"||x.lv==="y",r:x=>x.lv==="r",y:x=>x.lv==="y",g:x=>x.lv==="g",n:x=>x.lv==="n"}[mtF.f];
   const rank={r:0,y:1,g:2,n:3};
-  const show=L.filter(pick).filter(x=>!q||key(x.e.plate+x.e.names.join(" ")).includes(q)).sort((a,b)=>hasPriority(b.k,b.m)-hasPriority(a.k,a.m)||rank[a.lv]-rank[b.lv]||(a.left??1e9)-(b.left??1e9));
+  const show=L.filter(pick).filter(x=>Object.entries(mtF.col).every(([k,v])=>!v||MT_COL[k](x)===v)).filter(x=>!q||key(x.e.plate+x.e.names.join(" ")).includes(q)).sort((a,b)=>hasPriority(b.k,b.m)-hasPriority(a.k,a.m)||rank[a.lv]-rank[b.lv]||(a.left??1e9)-(b.left??1e9));
   const bud=L.filter(x=>budgetOf(x.k)>0),budSum=bud.reduce((a,x)=>a+budgetOf(x.k),0);
   const planCell=m=>{const p=m?.plan;if(!p)return "";const ok=m.done>=p.level;return `${dmyPlain(p.date)}<br><small>mốc ${money(p.level)}</small> <span class="tag ${ok?"g":p.date<today?"r":"b"}">${ok?"Đã làm":p.date<today?"Trễ hẹn":"Chưa đến ngày"}</span>`};
   const cards=[["","Xe của anh",L.length],["r","🔴 Quá mốc",cnt("r")],["y","🟡 Sắp đến mốc / đến lịch",cnt("y")],["g","🟢 Chưa đến mốc",cnt("g")],["","Chưa có ODO",cnt("n")],["g",`💰 Ngân sách tháng ${mtMonth.slice(5)}: ${bud.length} xe`,money(budSum)]];
@@ -847,15 +859,30 @@ function renderMaint(){
       <td><div class="stack">${bud}<input data-shop="${x.k}" placeholder="Xưởng" value="${esc(m.shop||"")}">${hasPriority(x.k,m)?'<span class="tag g">Ưu tiên</span>':""}</div></td>
       <td><div class="stack"><button data-mdone="${x.k}">Đã bảo dưỡng</button><button data-modo="${x.k}">Sửa ODO</button></div></td>`
       :`<td colspan="3"><small>Chưa có trong file đã nạp</small></td><td><div class="stack">${bud}</div></td><td><div class="stack"><button data-modo="${x.k}">Nhập ODO</button></div></td>`)+`</tr>`}).join("");
+  const sel=(k,all,list)=>selHtml(`data-mc2="${k}"`,mtF.col[k]||"",[["",all],...list.map(([v,t])=>[esc(v),esc(t)])]);
+  const uniq=k=>[...new Set(L.map(MT_COL[k]).filter(v=>v&&v!=="-"))].sort((a,b)=>a.localeCompare(b,"vi",{numeric:true}));
+  const th=(name,html)=>`<span data-t>${name}</span>${html}`;
+  const heads=[
+    th("Mức",selHtml("data-mlv",mtF.f,[["all","Tất cả"],["alert","Cần xử lý"],["r","Quá mốc"],["y","Cần đi"],["g","Chưa đến"],["n","Chưa có ODO"],["budget","Có ngân sách"]])),
+    th("Xe",sel("model","Mọi dòng xe",uniq("model").map(v=>[v,v]))),
+    th("Tài xế",sel("drv","Tất cả",[["co","Có tài xế"],["chua","Chưa có"]])),
+    th("ODO",sel("odo","Tất cả",[["new","Số hôm nay"],["old","Số cũ"],["none","Chưa có"]])),
+    th("Mốc tới",sel("target","Mọi mốc",uniq("target").map(v=>[v,money(+v)]))),
+    th("Kế hoạch",sel("plan","Tất cả",[["late","Trễ hẹn"],["next","Chưa đến ngày"],["done","Đã làm"],["none","Không có"]])),
+    th("Ngân sách / Xưởng",sel("bud","Ngân sách",[["co","Có ngân sách"],["chua","Chưa có"]])+sel("shop","Mọi xưởng",[...uniq("shop").map(v=>[v,v]),["-","Chưa ghi xưởng"]])),
+    `<button id="mtclr">Xoá lọc</button><br><small>${show.length} xe</small>`];
   const filt=[["budget","💰 Có ngân sách"],["alert","Cần xử lý"],["g","Chưa đến mốc"],["n","Chưa có ODO"],["all","Tất cả"]];
   $("#view").innerHTML=`<div class="cards">${cards.map(c=>`<div class="card ${c[0]}">${c[1]}<b>${c[2]}</b></div>`).join("")}</div>
   <div class="bar">${[["r","🔴 Cảnh báo đỏ: quá mốc","#d93a42","#fff"],["y","🟡 Cảnh báo vàng: sắp đến mốc / đến lịch","#ffd24a","#4a3600"]].map(([k,t,bg,fg])=>`<button data-mf="${k}" style="background:${bg};color:${fg};font-size:15px;font-weight:700;padding:12px 16px;border:3px solid ${mtF.f===k?"#0d3b40":"transparent"}">${t} (${cnt(k)})</button>`).join("")}</div>
   <div class="bar">${filt.map(([k,v])=>`<button data-mf="${k}" class="${k===mtF.f?"on":""}">${v}</button>`).join("")}<input id="mtq" placeholder="Tìm biển số hoặc tài xế" value="${esc(mtF.q)}"><label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">📥 Nạp ODO hằng ngày<input type="file" id="mtday" accept=".xlsx" hidden></label><label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">📂 Nạp file kế hoạch bảo dưỡng<input type="file" id="mtfile" accept=".xlsx" hidden></label><button id="mtx" class="main">Xuất Excel</button></div>
   <div class="bar"><b>Ngân sách tháng</b><input type="month" id="mtmonth" value="${mtMonth}"><label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">💰 Nạp kinh phí / ngân sách<input type="file" id="mtbud" accept=".xlsx" hidden></label><button id="mtbtpl">Tải file mẫu ngân sách</button></div>
   <p class="hint2">Chu kỳ ${money(MAINT_INT)} km, cảnh báo vàng từ ${money(MAINT_WARN)} km kể từ mốc trước (còn 500 km). ODO lấy từ file tổng, chỉ nhận ODO mới hơn; xe không có trong file hôm sau thì giữ nguyên ODO cũ.${S.maintFrom?" File gần nhất: "+esc(S.maintFrom)+".":""}</p>`
-  +`<div class="mt">${tableHtml(["Mức","Xe","Tài xế","ODO","Mốc tới","Kế hoạch","Ngân sách / Xưởng",""],[rows||`<tr><td colspan="8">Không có xe nào trong mục này.</td></tr>`])}</div>`;
+  +`<div class="mt">${tableHtml(heads,[rows||`<tr><td colspan="8">Không có xe nào trong mục này.</td></tr>`])}</div>`;
   paint();
   const v=$("#view");
+  v.querySelectorAll("[data-mc2]").forEach(e=>e.onchange=()=>{mtF.col[e.dataset.mc2]=e.value;render()});
+  v.querySelector("[data-mlv]").onchange=e=>{mtF.f=e.target.value;render()};
+  $("#mtclr").onclick=()=>{mtF={q:"",f:"all",col:{}};render()};
   v.querySelectorAll("[data-mf]").forEach(b=>b.onclick=()=>{mtF.f=b.dataset.mf;render()});
   $("#mtq").oninput=e=>{mtF.q=e.target.value;const p=e.target.selectionStart;render();const i=$("#mtq");i.focus();i.setSelectionRange(p,p)};
   for(const[id,daily]of[["mtfile",0],["mtday",1]])$("#"+id).onchange=async e=>{const f=e.target.files[0];if(!f)return;say("Đang đọc file...");try{const m=await loadMaint(f,daily);save();render();say(m)}catch(err){say("⚠ "+err.message)}e.target.value=""};
@@ -1535,7 +1562,7 @@ $("#view").addEventListener("click",e=>{
 },true);
 /* gắn tên cột cho từng ô để điện thoại hiển thị dạng thẻ */
 new MutationObserver(()=>{paint();document.querySelectorAll("#view table").forEach(t=>{
-  const head=[...t.rows[0]?.cells||[]].map(c=>c.textContent);
+  const head=[...t.rows[0]?.cells||[]].map(c=>(c.querySelector("[data-t]")||c).textContent);
   [...t.rows].slice(1).forEach(r=>[...r.cells].forEach((c,i)=>c.dataset.l=head[i]||""));
 })}).observe(document.querySelector("#view"),{childList:true,subtree:true});
 

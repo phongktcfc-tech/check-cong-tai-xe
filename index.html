@@ -199,6 +199,7 @@ tr.new .mark{border-color:#e5a100;color:#8a5a00}
 <details id="io"><summary id="iosum">📁 Nạp file và sao lưu</summary>
 <div class="drops">
  <label class="drop" data-k="roster"><b>1. Danh sách tài xế của anh</b><span id="s-roster"></span><input type="file" accept=".xlsx"></label>
+ <label class="drop" data-k="fleet"><b>3. Danh sách xe quản lý (nạp sau ô 1)</b><span id="s-fleet"></span><input type="file" accept=".xlsx"></label>
  <label class="drop" data-k="data"><b>2. File công xuất hằng ngày</b><span id="s-data"></span><input type="file" accept=".xlsx" multiple></label>
 </div>
 <div class="bar"><button id="bk">💾 Sao lưu</button><button id="rs">♻ Khôi phục</button><input type="file" id="rsf" accept=".xlsx,.json" hidden><span id="bkinfo"></span></div>
@@ -323,6 +324,37 @@ function buildCars(){
   S.carsGen=1;
 }
 
+/* file danh sách xe: thay toàn bộ xe quản lý, gồm cả xe chưa có tài xế */
+async function loadFleet(b){
+  for(const n of b.names){
+    const rows=Array.from(await b.rows(n),r=>Array.from(r||[],v=>v??""));
+    const h=rows.slice(0,10).findIndex(r=>r.some(c=>key(c)==="sokhung")&&r.some(c=>["biensoxe","bienso"].includes(key(c))));
+    if(h<0)continue;
+    const head=rows[h].map(key),cols=CAR_HEAD.map(c=>head.indexOf(key(c)));
+    if(cols[2]<0)cols[2]=head.indexOf("bienso");
+    const drivers={};
+    for(const x of Object.values(S.roster)){const k=key(x.bks);if(!k)continue;const d=drivers[k]??={names:[],rto:0};d.names.push(x.ten);if(x.rto)d.rto=1}
+    const sheets=[[],[]],seen=new Set();
+    for(const row of rows.slice(h+1)){
+      const r=cols.map(i=>i<0?"":String(row[i]??"").trim()),k=key(r[2]);
+      if(!k||seen.has(k))continue;seen.add(k);
+      if(typeof row[cols[12]]==="number")r[12]=dmyPlain(isoDate(row[cols[12]])||r[12]);
+      const d=drivers[k];if(d)r[3]=d.names.join(" / ");
+      sheets[d?.rto||/rto/i.test(r[5])?1:0].push(r);
+    }
+    if(!seen.size)continue;
+    const inFile=seen.size,missing=Object.keys(drivers).filter(k=>!seen.has(k));
+    for(const x of Object.values(S.roster)){const k=key(x.bks);if(!k||seen.has(k))continue;seen.add(k);
+      sheets[drivers[k].rto].push(newCar(x.bks,drivers[k].names.join(" / "),x.model||""))}
+    S.cars=[{name:"Xe vận hành",head:CAR_HEAD,rows:sheets[0]},{name:"Xe TX RTO",head:CAR_HEAD,rows:sheets[1]}];
+    S.carsGen=1;
+    const free=[...sheets[0],...sheets[1]].filter(r=>!drivers[key(r[2])]).length;
+    return `Đã nạp ${inFile} xe: ${inFile-free} xe có tài xế, ${free} xe chưa có tài xế.`
+      +(missing.length?`\n⚠ ${missing.length} biển số trong danh sách tài xế không có trong file xe, app vẫn giữ.`:"");
+  }
+  throw new Error("Không thấy cột 'Số khung' và 'Biển số xe' trong file.");
+}
+
 /* tự xoá số liệu ngày cũ hơn 6 tháng, tính từ ngày mới nhất đã nạp */
 function prune(){
   const last=Object.keys(S.days).sort().pop();if(!last)return 0;
@@ -367,7 +399,8 @@ function applyRoster(list,file){
   S.roster=roster;S.rosterFrom=file;S.unknown={};S.others={};
   buildCars();
   const info=new Map(list.map(x=>[key(x.bks),x]));
-  S.cars.forEach(t=>{t.rows=t.rows.filter(r=>info.has(key(r[2])));t.rows.forEach(r=>{const x=info.get(key(r[2]));r[1]||=x.vin;r[10]||=x.team})});
+  const teams=new Set(list.map(x=>key(x.team)).filter(Boolean));
+  S.cars.forEach(t=>{t.rows=t.rows.filter(r=>info.has(key(r[2]))||(r[8]&&teams.has(key(r[10]))));t.rows.forEach(r=>{const x=info.get(key(r[2]));if(x){r[1]||=x.vin;r[10]||=x.team}})});
   const noId=list.filter(x=>x.id.startsWith("TAM-")).map(x=>x.ten);
   return `Đã nạp ${Object.keys(roster).length} tài xế (${list.filter(x=>x.rto).length} RTO), ${Object.keys(roster).filter(id=>S.phones[id]).length} người có số điện thoại.`
     +(gone?`
@@ -416,6 +449,10 @@ Mới thêm ${added.length}: ${names(added,r)}. Muốn có số liệu cũ của
   if(gone.length)m+=`
 Không còn trong danh sách ${gone.length}: ${names(gone,old)}.`;
   return m;
+ },
+ async fleet(files){
+  if(!Object.keys(S.roster).length)throw new Error("Hãy nạp danh sách tài xế (ô 1) trước.");
+  return loadFleet(await readBook(files[0]));
  },
  async data(files){
   if(!Object.keys(S.roster).length)throw new Error("Hãy nạp danh sách tài xế (ô 1) trước.");
@@ -842,6 +879,8 @@ function badge(tabKey,n){
 const dayKind=d=>isHigh(d)?"mốc 2: Thứ 6, 7, Chủ nhật, Lễ":"mốc 1: Thứ 2 đến Thứ 5";
 function render(){
   $("#s-roster").textContent=Object.keys(S.roster).length?`${Object.keys(S.roster).length} tài xế`:"Chọn hoặc kéo file danh sách tài xế";
+  const nCars=(S.cars||[]).reduce((a,t)=>a+t.rows.length,0);
+  $("#s-fleet").textContent=nCars?`${nCars} xe`:"Chọn hoặc kéo file danh sách xe";
   const dates=Object.keys(S.days).sort();
   $("#s-data").textContent=dates.length?`${dates.length} ngày, mới nhất ${dmy(dates.at(-1))}`:"Chọn hoặc kéo file công của công ty";
   $("#k").value=S.k;$("#pass").value=Math.round((S.pass??0.5)*100);$("#hol").value=S.holidays??HOLIDAYS;

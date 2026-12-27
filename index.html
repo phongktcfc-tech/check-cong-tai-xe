@@ -726,8 +726,41 @@ let mtMonth=new Date().toLocaleDateString("sv").slice(0,7);
 const budgetOf=(k,m=mtMonth)=>S.budget?.[m]?.[k]||0;
 /* xe có ngân sách tháng này mà chưa làm trong tháng thì ưu tiên */
 const hasPriority=(k,m)=>budgetOf(k)>0&&!(m?.doneAt||"").startsWith(mtMonth);
+/* file "Kế hoạch BD tháng": mỗi xe có ngày dự kiến, mốc và thành tiền; thành tiền là kinh phí của tháng đó */
+async function monthPlan(b){
+  const mine=myPlates();
+  for(const n of b.names){
+    const rows=Array.from(await b.rows(n),r=>Array.from(r||[],v=>v??""));
+    const h=rows.slice(0,15).findIndex(r=>{const k=Array.from(r,key);return k.includes("bks")&&k.includes("capbaoduong")&&k.includes("thanhtienchuavat")});
+    if(h<0)continue;
+    const head=Array.from(rows[h],key),at=c=>head.findIndex(x=>x.startsWith(c));
+    const iB=at("bks"),iD=at("ngaydukienbaoduong"),iL=at("capbaoduong"),iC=head.indexOf("thanhtienchuavat"),iO=head.indexOf("soodo"),iOd=at("ngaylaythongtinodo"),iA=at("soodotbngay"),iM=at("dongxe");
+    const list=[],months={};let other=0;
+    for(const r of rows.slice(h+1)){
+      const k=key(r[iB]),date=flDate(r[iD]),level=num(r[iL]),cost=Math.round(num(r[iC]));
+      if(!k||!date||!level)continue;
+      if(!mine.has(k)){other++;continue}
+      list.push({k,r,date,level,cost});const m=date.slice(0,7);months[m]=(months[m]||0)+1;
+    }
+    if(!list.length)throw new Error("File kế hoạch không có xe nào của anh.");
+    const month=Object.keys(months).sort((a,b)=>months[b]-months[a])[0];
+    const M=S.maint??={},items={};
+    for(const x of list){
+      const odo=iO<0?0:num(x.r[iO]),day=(iOd>=0&&flDate(x.r[iOd]))||new Date().toLocaleDateString("sv");
+      let m=M[x.k];
+      if(!m&&odo)m=M[x.k]={plate:mine.get(x.k).plate,model:String(x.r[iM]??"").trim(),odo,date:day,avg:0,done:Math.min(Math.floor(odo/MAINT_INT)*MAINT_INT,Math.max(0,x.level-MAINT_INT))};
+      else if(m&&odo&&day>m.date){m.prev=m.odo;m.prevDate=m.date;m.odo=odo;m.date=day}
+      if(m){m.plan={date:x.date,level:x.level,cost:x.cost};m.avg=(iA>=0&&num(x.r[iA]))||m.avg}
+      if(x.cost>0)items[x.k]=x.cost;
+    }
+    mtMonth=month;(S.budget??={})[month]=items;
+    return `Đã nạp kế hoạch và kinh phí tháng ${month.slice(5)}/${month.slice(0,4)}: ${Object.keys(items).length} xe của anh, tổng ${money(Object.values(items).reduce((a,x)=>a+x,0))} (chưa VAT).`+(other?`\nBỏ qua ${other} xe không thuộc anh.`:"");
+  }
+  return null;
+}
 async function loadBudget(file){
   const b=await readBook(file),mine=myPlates();
+  const planned=await monthPlan(b);if(planned)return planned;
   for(const n of b.names){
     const rows=Array.from(await b.rows(n),r=>Array.from(r||[],v=>v??""));
     const h=rows.slice(0,15).findIndex(r=>{const k=Array.from(r,key);return k.some(c=>["bienso","biensoxe","bks","bsx"].includes(c))&&k.some(c=>c.startsWith("ngansach"))});
@@ -748,6 +781,7 @@ async function loadBudget(file){
 async function loadMaint(file,daily){
   const b=await readBook(file),mine=myPlates();
   if(b.names.some(n=>key(n)==="odo")&&b.names.some(n=>/^filebd/.test(key(n))))return loadBdBook(b,file,mine);
+  const planned=await monthPlan(b);if(planned){S.maintFrom=file.name;return planned}
   for(const n of b.names){
     const rows=Array.from(await b.rows(n),r=>Array.from(r||[],v=>v??""));
     const PL=["bks","biensoxe","bienso","bsx","bienkiemsoat","bks"],OD=["soodo","odo","odometer","sokm","tongsokm","sokmodo","kmodo","odohientai"];
@@ -783,10 +817,12 @@ async function loadMaint(file,daily){
 }
 const maintOf=m=>{
   const target=m.done+MAINT_INT,left=target-m.odo,since=m.odo-m.done;
-  const lv=since>=MAINT_INT?"r":since>=MAINT_WARN?"y":"g";
-  return {target,left,since,lv};
+  /* đến lịch: có kinh phí tháng đang chọn, chưa làm trong tháng và mốc kế hoạch chưa xong */
+  const due=hasPriority(key(m.plate),m)&&!(m.plan&&m.done>=m.plan.level);
+  const lv=since>=MAINT_INT?"r":since>=MAINT_WARN||due?"y":"g";
+  return {target,left,since,due,lv};
 };
-const MAINT_LV={r:"Quá mốc, đi bảo dưỡng",y:"Sắp đến mốc",g:"Chưa đến mốc",n:"Chưa có ODO"};
+const MAINT_LV={r:"Quá mốc, đi bảo dưỡng",y:"Cần đi bảo dưỡng",g:"Chưa đến mốc",n:"Chưa có ODO"};
 let mtF={q:"",f:"all"};
 function renderMaint(){
   const mine=myPlates(),M=S.maint||{},today=new Date().toLocaleDateString("sv");
@@ -797,7 +833,7 @@ function renderMaint(){
   const show=L.filter(pick).filter(x=>!q||key(x.e.plate+x.e.names.join(" ")).includes(q)).sort((a,b)=>hasPriority(b.k,b.m)-hasPriority(a.k,a.m)||rank[a.lv]-rank[b.lv]||(a.left??1e9)-(b.left??1e9));
   const bud=L.filter(x=>budgetOf(x.k)>0),budSum=bud.reduce((a,x)=>a+budgetOf(x.k),0);
   const planCell=m=>{const p=m?.plan;if(!p)return "";const ok=m.done>=p.level;return `${dmyPlain(p.date)}<br><small>mốc ${money(p.level)}</small> <span class="tag ${ok?"g":p.date<today?"r":"b"}">${ok?"Đã làm":p.date<today?"Trễ hẹn":"Chưa đến ngày"}</span>`};
-  const cards=[["","Xe của anh",L.length],["r","🔴 Quá mốc",cnt("r")],["y","🟡 Sắp đến mốc (từ 14.500 km)",cnt("y")],["g","🟢 Chưa đến mốc",cnt("g")],["","Chưa có ODO",cnt("n")],["g",`💰 Ngân sách tháng ${mtMonth.slice(5)}: ${bud.length} xe`,money(budSum)]];
+  const cards=[["","Xe của anh",L.length],["r","🔴 Quá mốc",cnt("r")],["y","🟡 Sắp đến mốc / đến lịch",cnt("y")],["g","🟢 Chưa đến mốc",cnt("g")],["","Chưa có ODO",cnt("n")],["g",`💰 Ngân sách tháng ${mtMonth.slice(5)}: ${bud.length} xe`,money(budSum)]];
   const age=d=>{const n=Math.round((Date.parse(today)-Date.parse(d))/864e5);return n<=0?"hôm nay":n+" ngày trước"};
   const rows=show.map(x=>{
     const m=x.m,alert=x.lv==="r"||x.lv==="y",id=x.e.ids[0];
@@ -805,10 +841,11 @@ function renderMaint(){
       +(m?`<td class="n">${money(m.odo)}</td><td>${dmy(m.date)}<br><small>${age(m.date)}</small></td><td class="n">${money(x.target)}</td><td class="n ${x.left<=0?"bad":x.left<=MAINT_INT-MAINT_WARN?"warn":""}">${x.left<0?"quá "+money(-x.left):money(x.left)}</td><td>${planCell(m)}</td><td class="n">${m.plan?.cost?money(m.plan.cost):""}</td><td><input data-shop="${x.k}" size="12" value="${esc(m.shop||"")}"></td><td><input data-bud="${x.k}" size="10" inputmode="numeric" value="${budgetOf(x.k)?money(budgetOf(x.k)):""}">${hasPriority(x.k,m)?'<br><span class="tag g">Ưu tiên</span>':""}</td>
       <td><button data-mdone="${x.k}">Đã bảo dưỡng</button> <button data-modo="${x.k}">Sửa ODO</button></td>`
       :`<td colspan="4"><small>Chưa có trong file đã nạp</small></td><td></td><td></td><td></td><td><input data-bud="${x.k}" size="10" inputmode="numeric" value="${budgetOf(x.k)?money(budgetOf(x.k)):""}"></td><td><button data-modo="${x.k}">Nhập ODO</button></td>`)+`</tr>`}).join("");
-  const filt=[["budget","💰 Có ngân sách"],["alert","Cần xử lý"],["r","Quá mốc"],["y","Sắp đến mốc"],["g","Chưa đến mốc"],["n","Chưa có ODO"],["all","Tất cả"]];
+  const filt=[["budget","💰 Có ngân sách"],["alert","Cần xử lý"],["g","Chưa đến mốc"],["n","Chưa có ODO"],["all","Tất cả"]];
   $("#view").innerHTML=`<div class="cards">${cards.map(c=>`<div class="card ${c[0]}">${c[1]}<b>${c[2]}</b></div>`).join("")}</div>
+  <div class="bar">${[["r","🔴 Cảnh báo đỏ: quá mốc","#d93a42","#fff"],["y","🟡 Cảnh báo vàng: sắp đến mốc / đến lịch","#ffd24a","#4a3600"]].map(([k,t,bg,fg])=>`<button data-mf="${k}" style="background:${bg};color:${fg};font-size:15px;font-weight:700;padding:12px 16px;border:3px solid ${mtF.f===k?"#0d3b40":"transparent"}">${t} (${cnt(k)})</button>`).join("")}</div>
   <div class="bar">${filt.map(([k,v])=>`<button data-mf="${k}" class="${k===mtF.f?"on":""}">${v}</button>`).join("")}<input id="mtq" placeholder="Tìm biển số hoặc tài xế" value="${esc(mtF.q)}"><label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">📥 Nạp ODO hằng ngày<input type="file" id="mtday" accept=".xlsx" hidden></label><label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">📂 Nạp file kế hoạch bảo dưỡng<input type="file" id="mtfile" accept=".xlsx" hidden></label><button id="mtx" class="main">Xuất Excel</button></div>
-  <div class="bar"><b>Ngân sách tháng</b><input type="month" id="mtmonth" value="${mtMonth}"><label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">💰 Nạp ngân sách<input type="file" id="mtbud" accept=".xlsx" hidden></label><button id="mtbtpl">Tải file mẫu ngân sách</button></div>
+  <div class="bar"><b>Ngân sách tháng</b><input type="month" id="mtmonth" value="${mtMonth}"><label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">💰 Nạp kinh phí / ngân sách<input type="file" id="mtbud" accept=".xlsx" hidden></label><button id="mtbtpl">Tải file mẫu ngân sách</button></div>
   <p class="hint2">Chu kỳ ${money(MAINT_INT)} km, cảnh báo vàng từ ${money(MAINT_WARN)} km kể từ mốc trước (còn 500 km). ODO lấy từ file tổng, chỉ nhận ODO mới hơn; xe không có trong file hôm sau thì giữ nguyên ODO cũ.${S.maintFrom?" File gần nhất: "+esc(S.maintFrom)+".":""}</p>`
   +tableHtml(["Mức","Biển số","Dòng xe","Tài xế","ODO","Ngày lấy ODO","Mốc tới","Còn lại (km)","Kế hoạch","Chi phí kế hoạch","Xưởng","Ngân sách tháng",""],[rows||`<tr><td colspan="13">Không có xe nào trong mục này.</td></tr>`]);
   paint();
@@ -1421,7 +1458,8 @@ const zaloSubBind=()=>document.querySelectorAll("#zsub [data-zs]").forEach(b=>b.
 function maintMsg(e,m){
   const o=maintOf(m),ten=e.names[0]||"";
   return [`Chào anh/chị ${ten}${ten?" ":""}(xe ${e.plate}).`,
-    o.left<=0?`Xe ${e.plate} hiện đã chạy ${money(m.odo)} km, đã quá mốc bảo dưỡng ${money(o.target)} km là ${money(-o.left)} km.`
+    o.due&&o.left>0&&o.since<MAINT_WARN?`Xe ${e.plate} có lịch bảo dưỡng trong tháng${m.plan?`, ngày dự kiến ${dmyPlain(m.plan.date)} (mốc ${money(m.plan.level)} km)`:""}.`
+    :o.left<=0?`Xe ${e.plate} hiện đã chạy ${money(m.odo)} km, đã quá mốc bảo dưỡng ${money(o.target)} km là ${money(-o.left)} km.`
       :`Xe ${e.plate} hiện đã chạy ${money(m.odo)} km, còn ${money(o.left)} km nữa là đến mốc bảo dưỡng ${money(o.target)} km.`,
     "Anh/chị vui lòng sắp xếp đưa xe đi bảo dưỡng sớm và báo em biết ngày đi nhé. Cần hỗ trợ hay hẹn lịch gì cứ nhắn em."].join("\n");
 }
@@ -1430,7 +1468,7 @@ function renderZaloMaint(){
   const L=[...mine.entries()].filter(([k])=>M[k]&&maintOf(M[k]).lv!=="g").map(([k,e])=>({k,e,m:M[k],...maintOf(M[k])})).sort((a,b)=>hasPriority(b.k,b.m)-hasPriority(a.k,a.m)||a.left-b.left);
   const rows=L.map(x=>{const id=x.e.ids[0];
     return `<tr data-mk="${x.k}"${seen(`m|${x.k}|${x.m.done}`)}><td><span class="tag ${x.lv}">${MAINT_LV[x.lv]}</span>${MARK}</td><td>${esc(x.e.plate)}<br><small>${x.left<=0?"quá "+money(-x.left):"còn "+money(x.left)} km</small></td><td>${esc(x.e.names.join(" / "))}</td><td>${id?esc(S.phones[id]||""):""}${id?contact(id):""}</td><td class="msg" style="white-space:pre-line">${esc(maintMsg(x.e,x.m))}</td><td><button data-mc="${x.k}" class="main">📋 Sao chép</button></td></tr>`}).join("");
-  $("#view").innerHTML=zaloSubBar()+`<div class="bar"><span>Xe đã chạy từ ${money(MAINT_WARN)} km kể từ mốc bảo dưỡng trước (còn dưới ${money(MAINT_INT-MAINT_WARN)} km) hoặc đã quá mốc. Tin nhắn soạn sẵn theo ODO mới nhất.</span></div>`
+  $("#view").innerHTML=zaloSubBar()+`<div class="bar"><span>Xe quá mốc, sắp đến mốc (còn dưới ${money(MAINT_INT-MAINT_WARN)} km) hoặc có kinh phí tháng này mà chưa làm. Tin nhắn soạn sẵn theo ODO mới nhất.</span></div>`
     +(L.length?tableHtml(["Mức","Xe","Tài xế","Số điện thoại","Tin nhắn",""],[rows]):"<p>Hiện chưa có xe nào gần đến hạn bảo dưỡng. Nạp ODO ở tab Bảo dưỡng để app tự báo.</p>");
   zaloSubBind();paint();
   const msgOf=k=>maintMsg(mine.get(k),M[k]);

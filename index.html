@@ -1656,7 +1656,7 @@ function flIo(D,X){
 const key=v=>String(v??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/gi,"d").toLowerCase().replace(/[^a-z0-9]/g,"");
 const PLATE=/\d{2}[a-z]{1,2}[-.\s]*\d{3}\.?\d{2}/gi;
 const isRto=id=>!!S.roster[id]?.rto||Object.values(S.days).some(day=>/rto/i.test(day[id]?.mh||""));
-const plateOf=id=>{for(const d of Object.keys(S.days).sort().reverse())if(S.days[d][id]?.bks)return S.days[d][id].bks;return S.roster[id]?.bks||""};
+const plateOf=id=>{if(S.roster[id]?.bks)return S.roster[id].bks;for(const d of Object.keys(S.days).sort().reverse())if(S.days[d][id]?.bks)return S.days[d][id].bks;return ""};
 function findDriver(line){
   const ids=Object.keys(S.roster),tokens=line.match(/\d+/g)||[];
   let hit=ids.filter(id=>tokens.includes(id));

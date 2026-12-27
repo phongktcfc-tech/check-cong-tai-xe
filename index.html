@@ -1068,27 +1068,66 @@ async function loadQc(file){
     });
     if(bad.length)throw new Error("File quy chế có lỗi, app chưa nạp gì:\n"+bad.slice(0,10).join("\n"));
     if(!found.size)throw new Error("Sheet Quy chế chưa có dòng nào.");
+    for(const o of S.policies||[])if(o.file&&found.has(o.name))found.get(o.name).file=o.file;
     S.policies=[...found.values(),...(S.policies||[]).filter(p=>!found.has(p.name))];
     return `Đã nạp ${found.size} quy chế: ${[...found.keys()].join(", ")}.`;
   }
   throw new Error("Không thấy cột 'Từ ngày' và 'Được công'. Anh dùng nút Tải file mẫu.");
 }
+/* file quy chế gốc (ảnh, PDF, Word...): chỉ lưu trên máy này, không đồng bộ lên tài khoản */
+const QC_DB="checkcong-files";
+function qcStore(mode,fn){
+  return new Promise((ok,no)=>{const q=indexedDB.open(QC_DB,1);
+    q.onupgradeneeded=()=>q.result.createObjectStore("f");q.onerror=()=>no(q.error);
+    q.onsuccess=()=>{const db=q.result,t=db.transaction("f",mode),r=fn(t.objectStore("f"));t.oncomplete=()=>{db.close();ok(r.result)};t.onerror=t.onabort=()=>{db.close();no(t.error)}};
+  });
+}
+const qcWipe=()=>indexedDB.deleteDatabase(QC_DB);
+async function qcAttach(p,file){
+  const id=Date.now()+"-"+Math.random().toString(36).slice(2,8);
+  await qcStore("readwrite",o=>o.put({name:file.name,blob:file},id));
+  p.file={id,name:file.name};
+}
+/* chỉ ảnh và PDF được mở ngay trong trang; loại khác chỉ cho tải về để mở bằng ứng dụng trên máy */
+const QC_VIEW={png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",gif:"image/gif",webp:"image/webp",bmp:"image/bmp",pdf:"application/pdf"};
+let qcUrls=[];
+async function qcShow(el,f){
+  let item;try{item=await qcStore("readonly",o=>o.get(f.id))}catch(e){}
+  if(!item){el.innerHTML=`<p class="hint2">📎 ${esc(f.name)}: file này nằm ở máy đã nạp, máy này không có.</p>`;return}
+  const type=QC_VIEW[f.name.split(".").pop().toLowerCase()],url=URL.createObjectURL(new Blob([item.blob],{type:type||"application/octet-stream"}));
+  qcUrls.push(url);
+  el.innerHTML=`<p>📎 <a href="${url}" ${type?'target="_blank" rel="noopener"':`download="${esc(f.name)}"`}>${esc(f.name)}</a>${type?" (bấm để mở lớn)":" (bấm để tải về xem)"}</p>`
+    +(!type?"":type==="application/pdf"?`<iframe src="${url}" style="width:100%;height:420px;border:1px solid var(--line)"></iframe>`:`<img src="${url}" alt="Quy chế" style="max-width:100%;max-height:420px;border:1px solid var(--line)">`);
+}
+/* nạp file bất kỳ: đúng mẫu Excel thì đọc số, còn lại đính kèm vào một quy chế mới để gõ theo */
+async function qcImport(file,from){
+  if(/\.xlsx$/i.test(file.name)){
+    try{return await loadQc(file)}catch(e){if(!e.message.startsWith("Không thấy cột"))throw e}
+  }
+  const p={name:file.name.replace(/\.[^.]+$/,""),from,to:"",lines:[qcBlank()]};
+  await qcAttach(p,file);(S.policies??=[]).unshift(p);
+  return `Đã đính kèm ${file.name}. App chưa tự đọc được số trong file này, anh nhìn file rồi gõ vào các ô bên dưới.`;
+}
 function renderQc(box){
+  qcUrls.forEach(u=>URL.revokeObjectURL(u));qcUrls=[];
   const list=S.policies??[];
   box.innerHTML=`<p class="hint2">Mỗi dòng là một điều kiện để được số công đó. Ô để trống thì không xét. Một ngày đạt nhiều dòng thì lấy công cao nhất, không đạt dòng nào thì 0 công. Ô "Loại xe" gõ Mini, VF5, Limo…, cách nhau dấu phẩy, trống là mọi xe. Gõ xong là app tự lưu.</p>
-  <div class="bar"><button id="qcadd" class="main">+ Thêm quy chế</button><label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">📂 Nạp quy chế (Excel)<input type="file" id="qcfile" accept=".xlsx" hidden></label><button id="qctpl">Tải file mẫu</button></div>
+  <div class="bar"><button id="qcadd" class="main">+ Thêm quy chế</button><label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">📂 Nạp quy chế (mọi loại file)<input type="file" id="qcfile" hidden></label><button id="qctpl">Tải file mẫu</button></div>
   ${list.some(p=>p.lines.some(l=>qcNum(l.vd)!==null))&&Object.values(S.days).some(day=>Object.values(day).some(r=>!r.vd))?'<p class="hint2" style="color:var(--red)">Quy chế có xét giờ vận doanh nhưng một số ngày chưa có số này. Anh nạp lại file công ở ô 2.</p>':""}
   ${list.map((p,i)=>`<div class="box" style="padding:12px;margin-bottom:12px" data-p="${i}">
    <div class="bar"><input data-f="name" placeholder="Tên quy chế" value="${esc(p.name)}"><label>Từ ngày <input type="date" data-f="from" value="${p.from||""}"></label><label>Đến ngày <input type="date" data-f="to" value="${p.to||""}"></label><button data-copy>Sao chép</button><button data-del>Xoá quy chế</button></div>
    ${!p.from||!p.lines.some(qcUsable)?'<p class="hint2" style="color:var(--red)">Chưa áp dụng: cần "Từ ngày" và ít nhất một dòng có điều kiện.</p>':""}
+   ${p.file?'<div data-file></div>':""}
    ${tableHtml(["Được công","Loại ngày","Loại xe",...QC_MIN.map(x=>x[1]),""],p.lines.map((l,j)=>`<tr data-l="${j}"><td><input data-k="cong" size="3" inputmode="decimal" value="${esc(l.cong)}"></td><td>${selHtml('data-k="day"',l.day||"",Object.entries(QC_DAY))}</td><td><input data-k="car" size="10" value="${esc(l.car||"")}"></td>${QC_MIN.map(([k])=>`<td><input data-k="${k}" size="${k==="ds"?9:4}" inputmode="decimal" value="${esc(l[k]??"")}"></td>`).join("")}<td><button data-rm>✕</button></td></tr>`))}
-   <div class="bar"><button data-line>+ Thêm dòng</button></div></div>`).join("")||"<p>Chưa có quy chế nào. Bấm + Thêm quy chế.</p>"}`;
+   <div class="bar"><button data-line>+ Thêm dòng</button><label style="cursor:pointer">📎 ${p.file?"Đổi file đính kèm":"Đính kèm file"}<input type="file" data-att hidden></label></div></div>`).join("")||"<p>Chưa có quy chế nào. Bấm + Thêm quy chế.</p>"}`;
   const done=()=>{save();render()};
   box.querySelector("#qcadd").onclick=()=>{const d=ccData().dates;(S.policies??=[]).unshift({name:"Quy chế mới",from:d[0]||"",to:"",lines:[qcBlank()]});done()};
   box.querySelector("#qctpl").onclick=()=>download("quy-che-cong.xlsx",qcSheets());
-  box.querySelector("#qcfile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;say("Đang đọc file...");try{const m=await loadQc(f);done();say(m)}catch(x){say("⚠ "+x.message)}};
+  box.querySelector("#qcfile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;say("Đang đọc file...");try{const m=await qcImport(f,ccData().dates[0]||"");done();say(m)}catch(x){say("⚠ "+x.message)}};
   box.querySelectorAll("[data-p]").forEach(el=>{
     const i=+el.dataset.p,p=S.policies[i];
+    if(p.file)qcShow(el.querySelector("[data-file]"),p.file);
+    el.querySelector("[data-att]").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{await qcAttach(p,f);done()}catch(x){say("⚠ Không lưu được file: "+x.message)}};
     el.querySelectorAll("[data-f]").forEach(x=>x.onchange=()=>{p[x.dataset.f]=x.value;save();if(x.dataset.f!=="name")render()});
     el.querySelectorAll("[data-l]").forEach(tr=>{
       const l=p.lines[+tr.dataset.l];
@@ -2214,18 +2253,18 @@ $("#login").onsubmit=async e=>{e.preventDefault();say("Đang đăng nhập...");
   catch(x){say("⚠ "+(x.status===400?"Sai tài khoản hoặc mật khẩu.":"Chưa đăng nhập được: "+x.message));return}
   $("#pw").value="";say("");
   /* máy đang giữ dữ liệu của tài khoản khác thì xoá, không cho lẫn sang */
-  if(sync.uid&&sync.uid!==auth.uid){[KEY,SYNC].forEach(k=>localStorage.removeItem(k));location.reload();return}$("#acc").open=false;paintAccount();navigator.storage?.persist?.();await syncNow()};
+  if(sync.uid&&sync.uid!==auth.uid){[KEY,SYNC].forEach(k=>localStorage.removeItem(k));qcWipe();location.reload();return}$("#acc").open=false;paintAccount();navigator.storage?.persist?.();await syncNow()};
 $("#syncnow").onclick=()=>{say("");waiting=false;$("#ask").hidden=true;syncNow()};
 $("#logout").onclick=async()=>{
   await syncNow();
   const safe=!hasData()||(sync.uid===auth?.uid&&sync.finger===finger());
   if(!confirm(safe?"Đăng xuất và xoá dữ liệu khỏi máy này? Dữ liệu vẫn còn trên tài khoản.":"⚠ Có dữ liệu CHƯA đưa lên tài khoản. Đăng xuất sẽ mất phần đó. Vẫn đăng xuất?"))return;
-  clearTimeout(timer);[KEY,AUTH,SYNC].forEach(k=>localStorage.removeItem(k));auth=null;location.reload()};
+  clearTimeout(timer);[KEY,AUTH,SYNC].forEach(k=>localStorage.removeItem(k));qcWipe();auth=null;location.reload()};
 addEventListener("online",()=>syncNow());
 addEventListener("visibilitychange",()=>{if(!document.hidden)syncNow()});
 paintAccount();
 setTimeout(syncNow,0);
-$("#reset").onclick=()=>{if(confirm("Xoá danh sách, số liệu các ngày, số điện thoại và báo cáo xe đã lưu?")){localStorage.removeItem(KEY);localStorage.removeItem("checkcong.sync");location.reload()}};
+$("#reset").onclick=()=>{if(confirm("Xoá danh sách, số liệu các ngày, số điện thoại và báo cáo xe đã lưu?")){localStorage.removeItem(KEY);localStorage.removeItem("checkcong.sync");qcWipe();location.reload()}};
 $("#io").open=!Object.keys(S.days).length;
 render();
 </script>

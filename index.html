@@ -672,8 +672,82 @@ function myPlates(){
   for(const t of S.cars||[])for(const r of t.rows)add(r[2]);
   return m;
 }
+/* file bảo dưỡng tổng: sheet ODO (số km), "File BD ..." (bảng mốc đã làm, đánh x theo nghìn km), "Sheet1"/"From BD" (kế hoạch), "Danh sách xin đi BD" (xưởng) */
+async function loadBdBook(b,file,mine){
+  const sheet=async(n,need)=>{
+    const rows=Array.from(await b.rows(n),r=>Array.from(r||[],v=>v??""));
+    const h=rows.slice(0,15).findIndex(r=>{const k=Array.from(r,key);return need.every(x=>k.includes(x))});
+    return h<0?null:{head:Array.from(rows[h],key),raw:rows[h],rows:rows.slice(h+1)};
+  };
+  const M=S.maint??={},today=new Date().toLocaleDateString("sv");
+  let odoN=0,doneN=0,planN=0,shopN=0;
+  const odo=await sheet(b.names.find(n=>key(n)==="odo"),["bienso","tongkm"]);
+  if(!odo)throw new Error("Sheet ODO không có cột 'Biển số' và 'Tổng Km'.");
+  const iP=odo.head.indexOf("bienso"),iO=odo.head.indexOf("tongkm"),iD=odo.head.indexOf("ngay"),iM=odo.head.indexOf("loaixe");
+  for(const r of odo.rows){
+    const k=key(r[iP]),km=num(r[iO]);if(!mine.has(k)||!km)continue;
+    const date=(iD>=0&&flDate(r[iD]))||today,cur=M[k];odoN++;
+    if(!cur)M[k]={plate:mine.get(k).plate,model:String(r[iM]??"").trim(),odo:km,date,avg:0,done:Math.floor(km/MAINT_INT)*MAINT_INT};
+    else if(date>=cur.date&&km!==cur.odo){cur.prev=cur.odo;cur.prevDate=cur.date;cur.odo=km;cur.date=date}
+  }
+  const hist=await sheet(b.names.find(n=>/^filebd/.test(key(n))),["bks"]);
+  if(hist){
+    const iB=hist.head.indexOf("bks"),cols=[];
+    hist.raw.slice(0,40).forEach((c,i)=>{const t=String(c??"").trim();if(/^\d{1,3}$/.test(t))cols.push([i,+t*1000])});
+    for(const r of hist.rows){
+      const k=key(r[iB]),m=M[k];if(!mine.has(k)||!m)continue;
+      const mark=i=>String(r[i]??"").trim(),top=cols.reduce((a,[i,km])=>/^x$/i.test(mark(i))?Math.max(a,km):a,0);
+      const odd=cols.filter(([i,km])=>km>top&&/x/i.test(mark(i))).map(([i,km])=>`"${mark(i)}" ở mốc ${km/1000} nghìn`);if(odd.length)m.mark=odd.join(", ");else delete m.mark;
+      const real=Math.floor(Math.min(top,m.odo+1000)/MAINT_INT)*MAINT_INT;
+      m.done=m.hand?Math.max(m.done,real):real;doneN++;
+    }
+  }
+  const planned=new Set();
+  for(const name of ["frombd","sheet1"]){
+    const n=b.names.find(x=>key(x)===name);if(!n)continue;
+    const t=await sheet(n,["bks","capbaoduong"]);if(!t)continue;
+    const at=c=>t.head.findIndex(h=>h.startsWith(c)),iB=at("bks"),iDate=at("ngaydukienbaoduong"),iL=at("capbaoduong"),iC=t.head.indexOf("thanhtienchuavat"),iA=at("soodotbngay");
+    for(const r of t.rows){
+      const k=key(r[iB]),m=M[k];if(!mine.has(k)||!m)continue;
+      const date=flDate(r[iDate]),level=num(r[iL]);if(!date||!level)continue;
+      if(m.plan&&m.plan.date>date)continue;
+      m.plan={date,level,cost:iC>=0&&num(r[iC])>1000?Math.round(num(r[iC])):0};m.avg=num(r[iA])||m.avg;planned.add(k);
+    }
+  }
+  planN=planned.size;
+  const ask=b.names.find(n=>key(n).startsWith("danhsachxin"));
+  if(ask){const t=await sheet(ask,["bsx"]);if(t){const iB=t.head.indexOf("bsx"),shops=new Set();
+    for(const r of t.rows){const k=key(r[iB]),m=M[k],x=r.map(v=>String(v).trim()).find(v=>/^XDV\b/i.test(v));if(mine.has(k)&&m&&x){m.shop=x;shops.add(k)}}shopN=shops.size}}
+  S.maintFrom=file.name;
+  return `Đã đọc file bảo dưỡng cho xe của anh:\nSố km: ${odoN} xe. Mốc đã làm: ${doneN} xe. Kế hoạch: ${planN} xe. Xưởng: ${shopN} xe.`;
+}
+/* ngân sách bảo dưỡng theo tháng: anh nạp file hoặc gõ thẳng vào bảng */
+let mtMonth=new Date().toLocaleDateString("sv").slice(0,7);
+const budgetOf=(k,m=mtMonth)=>S.budget?.[m]?.[k]||0;
+/* xe có ngân sách tháng này mà chưa làm trong tháng thì ưu tiên */
+const hasPriority=(k,m)=>budgetOf(k)>0&&!(m?.doneAt||"").startsWith(mtMonth);
+async function loadBudget(file){
+  const b=await readBook(file),mine=myPlates();
+  for(const n of b.names){
+    const rows=Array.from(await b.rows(n),r=>Array.from(r||[],v=>v??""));
+    const h=rows.slice(0,15).findIndex(r=>{const k=Array.from(r,key);return k.some(c=>["bienso","biensoxe","bks","bsx"].includes(c))&&k.some(c=>c.startsWith("ngansach"))});
+    if(h<0)continue;
+    const head=Array.from(rows[h],key),iP=head.findIndex(c=>["bienso","biensoxe","bks","bsx"].includes(c)),iA=head.findIndex(c=>c.startsWith("ngansach"));
+    const items={};let other=0;
+    for(const r of rows.slice(h+1)){
+      const k=key(r[iP]),t=String(r[iA]).trim(),v=typeof r[iA]==="number"?r[iA]:Number(t.replace(/[.,\s đ]/g,""));
+      if(!k||!(v>0))continue;
+      mine.has(k)?items[k]=Math.round(v):other++;
+    }
+    if(!Object.keys(items).length)throw new Error("Không có dòng ngân sách nào cho xe của anh.");
+    (S.budget??={})[mtMonth]=items;
+    return `Đã nạp ngân sách tháng ${mtMonth.slice(5)}/${mtMonth.slice(0,4)}: ${Object.keys(items).length} xe, tổng ${money(Object.values(items).reduce((a,x)=>a+x,0))}.`+(other?`\nBỏ qua ${other} xe không thuộc anh.`:"");
+  }
+  throw new Error("Không thấy cột 'Biển số' và 'Ngân sách'. Anh dùng nút Tải file mẫu.");
+}
 async function loadMaint(file,daily){
   const b=await readBook(file),mine=myPlates();
+  if(b.names.some(n=>key(n)==="odo")&&b.names.some(n=>/^filebd/.test(key(n))))return loadBdBook(b,file,mine);
   for(const n of b.names){
     const rows=Array.from(await b.rows(n),r=>Array.from(r||[],v=>v??""));
     const PL=["bks","biensoxe","bienso","bsx","bienkiemsoat","bks"],OD=["soodo","odo","odometer","sokm","tongsokm","sokmodo","kmodo","odohientai"];
@@ -718,35 +792,44 @@ function renderMaint(){
   const mine=myPlates(),M=S.maint||{},today=new Date().toLocaleDateString("sv");
   const L=[...mine.entries()].map(([k,e])=>{const m=M[k];return {k,e,m,...(m?maintOf(m):{lv:"n"})}});
   const cnt=lv=>L.filter(x=>x.lv===lv).length,q=key(mtF.q);
-  const pick={all:()=>true,alert:x=>x.lv==="r"||x.lv==="y",r:x=>x.lv==="r",y:x=>x.lv==="y",g:x=>x.lv==="g",n:x=>x.lv==="n"}[mtF.f];
+  const pick={budget:x=>budgetOf(x.k)>0,all:()=>true,alert:x=>x.lv==="r"||x.lv==="y",r:x=>x.lv==="r",y:x=>x.lv==="y",g:x=>x.lv==="g",n:x=>x.lv==="n"}[mtF.f];
   const rank={r:0,y:1,g:2,n:3};
-  const show=L.filter(pick).filter(x=>!q||key(x.e.plate+x.e.names.join(" ")).includes(q)).sort((a,b)=>rank[a.lv]-rank[b.lv]||(a.left??1e9)-(b.left??1e9));
-  const cards=[["","Xe của anh",L.length],["r","🔴 Quá mốc",cnt("r")],["y","🟡 Sắp đến mốc (từ 14.500 km)",cnt("y")],["g","🟢 Chưa đến mốc",cnt("g")],["","Chưa có ODO",cnt("n")]];
+  const show=L.filter(pick).filter(x=>!q||key(x.e.plate+x.e.names.join(" ")).includes(q)).sort((a,b)=>hasPriority(b.k,b.m)-hasPriority(a.k,a.m)||rank[a.lv]-rank[b.lv]||(a.left??1e9)-(b.left??1e9));
+  const bud=L.filter(x=>budgetOf(x.k)>0),budSum=bud.reduce((a,x)=>a+budgetOf(x.k),0);
+  const planCell=m=>{const p=m?.plan;if(!p)return "";const ok=m.done>=p.level;return `${dmyPlain(p.date)}<br><small>mốc ${money(p.level)}</small> <span class="tag ${ok?"g":p.date<today?"r":"b"}">${ok?"Đã làm":p.date<today?"Trễ hẹn":"Chưa đến ngày"}</span>`};
+  const cards=[["","Xe của anh",L.length],["r","🔴 Quá mốc",cnt("r")],["y","🟡 Sắp đến mốc (từ 14.500 km)",cnt("y")],["g","🟢 Chưa đến mốc",cnt("g")],["","Chưa có ODO",cnt("n")],["g",`💰 Ngân sách tháng ${mtMonth.slice(5)}: ${bud.length} xe`,money(budSum)]];
   const age=d=>{const n=Math.round((Date.parse(today)-Date.parse(d))/864e5);return n<=0?"hôm nay":n+" ngày trước"};
   const rows=show.map(x=>{
     const m=x.m,alert=x.lv==="r"||x.lv==="y",id=x.e.ids[0];
-    return `<tr class="${alert?"fold":""}"${alert?seen(`m|${x.k}|${m.done}`):""}><td><span class="tag ${x.lv==="n"?"n":x.lv}">${MAINT_LV[x.lv]}</span>${alert?MARK:""}</td><td>${esc(x.e.plate)}</td><td>${esc(m?.model||"")}</td><td>${esc(x.e.names.join(" / "))}${id?contact(id):""}</td>`
-      +(m?`<td class="n">${money(m.odo)}</td><td>${dmy(m.date)}<br><small>${age(m.date)}</small></td><td class="n">${money(x.target)}</td><td class="n ${x.left<=0?"bad":x.left<=MAINT_INT-MAINT_WARN?"warn":""}">${x.left<0?"quá "+money(-x.left):money(x.left)}</td><td class="n">${m.prev!=null?"+"+money(m.odo-m.prev):""}</td>
+    return `<tr class="${alert?"fold":""}"${alert?seen(`m|${x.k}|${m.done}`):""}><td><span class="tag ${x.lv==="n"?"n":x.lv}">${MAINT_LV[x.lv]}</span>${alert&&m.mark?`<br><small>File ghi ${esc(m.mark)}, cần hỏi lại</small>`:""}${alert?MARK:""}</td><td>${esc(x.e.plate)}</td><td>${esc(m?.model||"")}</td><td>${esc(x.e.names.join(" / "))}${id?contact(id):""}</td>`
+      +(m?`<td class="n">${money(m.odo)}</td><td>${dmy(m.date)}<br><small>${age(m.date)}</small></td><td class="n">${money(x.target)}</td><td class="n ${x.left<=0?"bad":x.left<=MAINT_INT-MAINT_WARN?"warn":""}">${x.left<0?"quá "+money(-x.left):money(x.left)}</td><td>${planCell(m)}</td><td class="n">${m.plan?.cost?money(m.plan.cost):""}</td><td><input data-shop="${x.k}" size="12" value="${esc(m.shop||"")}"></td><td><input data-bud="${x.k}" size="10" inputmode="numeric" value="${budgetOf(x.k)?money(budgetOf(x.k)):""}">${hasPriority(x.k,m)?'<br><span class="tag g">Ưu tiên</span>':""}</td>
       <td><button data-mdone="${x.k}">Đã bảo dưỡng</button> <button data-modo="${x.k}">Sửa ODO</button></td>`
-      :`<td colspan="5"><small>Chưa có trong file đã nạp</small></td><td></td><td><button data-modo="${x.k}">Nhập ODO</button></td>`)+`</tr>`}).join("");
-  const filt=[["alert","Cần xử lý"],["r","Quá mốc"],["y","Sắp đến mốc"],["g","Chưa đến mốc"],["n","Chưa có ODO"],["all","Tất cả"]];
+      :`<td colspan="4"><small>Chưa có trong file đã nạp</small></td><td></td><td></td><td></td><td><input data-bud="${x.k}" size="10" inputmode="numeric" value="${budgetOf(x.k)?money(budgetOf(x.k)):""}"></td><td><button data-modo="${x.k}">Nhập ODO</button></td>`)+`</tr>`}).join("");
+  const filt=[["budget","💰 Có ngân sách"],["alert","Cần xử lý"],["r","Quá mốc"],["y","Sắp đến mốc"],["g","Chưa đến mốc"],["n","Chưa có ODO"],["all","Tất cả"]];
   $("#view").innerHTML=`<div class="cards">${cards.map(c=>`<div class="card ${c[0]}">${c[1]}<b>${c[2]}</b></div>`).join("")}</div>
   <div class="bar">${filt.map(([k,v])=>`<button data-mf="${k}" class="${k===mtF.f?"on":""}">${v}</button>`).join("")}<input id="mtq" placeholder="Tìm biển số hoặc tài xế" value="${esc(mtF.q)}"><label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">📥 Nạp ODO hằng ngày<input type="file" id="mtday" accept=".xlsx" hidden></label><label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">📂 Nạp file kế hoạch bảo dưỡng<input type="file" id="mtfile" accept=".xlsx" hidden></label><button id="mtx" class="main">Xuất Excel</button></div>
+  <div class="bar"><b>Ngân sách tháng</b><input type="month" id="mtmonth" value="${mtMonth}"><label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">💰 Nạp ngân sách<input type="file" id="mtbud" accept=".xlsx" hidden></label><button id="mtbtpl">Tải file mẫu ngân sách</button></div>
   <p class="hint2">Chu kỳ ${money(MAINT_INT)} km, cảnh báo vàng từ ${money(MAINT_WARN)} km kể từ mốc trước (còn 500 km). ODO lấy từ file tổng, chỉ nhận ODO mới hơn; xe không có trong file hôm sau thì giữ nguyên ODO cũ.${S.maintFrom?" File gần nhất: "+esc(S.maintFrom)+".":""}</p>`
-  +tableHtml(["Mức","Biển số","Dòng xe","Tài xế","ODO","Ngày lấy ODO","Mốc tới","Còn lại (km)","Tăng từ lần nạp trước",""],[rows||`<tr><td colspan="10">Không có xe nào trong mục này.</td></tr>`]);
+  +tableHtml(["Mức","Biển số","Dòng xe","Tài xế","ODO","Ngày lấy ODO","Mốc tới","Còn lại (km)","Kế hoạch","Chi phí kế hoạch","Xưởng","Ngân sách tháng",""],[rows||`<tr><td colspan="13">Không có xe nào trong mục này.</td></tr>`]);
   paint();
   const v=$("#view");
   v.querySelectorAll("[data-mf]").forEach(b=>b.onclick=()=>{mtF.f=b.dataset.mf;render()});
   $("#mtq").oninput=e=>{mtF.q=e.target.value;const p=e.target.selectionStart;render();const i=$("#mtq");i.focus();i.setSelectionRange(p,p)};
   for(const[id,daily]of[["mtfile",0],["mtday",1]])$("#"+id).onchange=async e=>{const f=e.target.files[0];if(!f)return;say("Đang đọc file...");try{const m=await loadMaint(f,daily);save();render();say(m)}catch(err){say("⚠ "+err.message)}e.target.value=""};
-  v.querySelectorAll("[data-mdone]").forEach(b=>b.onclick=()=>{const m=M[b.dataset.mdone];if(!m||!confirm(`Xe ${m.plate} đã bảo dưỡng mốc ${money(m.done+MAINT_INT)} km?`))return;m.done=Math.max(m.done+MAINT_INT,Math.floor(m.odo/MAINT_INT)*MAINT_INT);save();render()});
+  v.querySelectorAll("[data-mdone]").forEach(b=>b.onclick=()=>{const m=M[b.dataset.mdone];if(!m||!confirm(`Xe ${m.plate} đã bảo dưỡng mốc ${money(m.done+MAINT_INT)} km?`))return;m.done=Math.max(m.done+MAINT_INT,Math.floor(m.odo/MAINT_INT)*MAINT_INT);m.hand=1;m.doneAt=today;save();render()});
+  v.querySelectorAll("[data-shop]").forEach(i=>i.onchange=()=>{M[i.dataset.shop].shop=i.value.trim();save()});
+  v.querySelectorAll("[data-bud]").forEach(i=>i.onchange=()=>{const n=num(i.value.replace(/\D/g,"")),items=((S.budget??={})[mtMonth]??={});n?items[i.dataset.bud]=n:delete items[i.dataset.bud];save();render()});
+  $("#mtmonth").onchange=e=>{if(e.target.value)mtMonth=e.target.value;render()};
+  $("#mtbud").onchange=async e=>{const f=e.target.files[0];if(!f)return;say("Đang đọc file...");try{const m=await loadBudget(f);mtF.f="budget";save();render();say(m)}catch(err){say("⚠ "+err.message)}e.target.value=""};
+  $("#mtbtpl").onclick=()=>download(`ngan-sach-bao-duong-${mtMonth}.xlsx`,[{name:"Ngân sách",rows:[["Biển số","Ngân sách","Mức","Mốc tới","Chi phí kế hoạch"],
+    ...[...L].sort((a,b)=>rank[a.lv]-rank[b.lv]||(a.left??1e9)-(b.left??1e9)).map(x=>[x.e.plate,budgetOf(x.k)||"",MAINT_LV[x.lv],x.m?x.target:"",x.m?.plan?.cost||""])]}]);
   v.querySelectorAll("[data-modo]").forEach(b=>b.onclick=()=>{
     const k=b.dataset.modo,m=(S.maint??={})[k],s=prompt(`ODO hiện tại của xe ${mine.get(k)?.plate} (km):`,m?m.odo:"");if(s==null)return;
     const odo=num(String(s).replace(/[^\d]/g,""));if(!odo)return;
     if(m){m.prev=m.odo;m.prevDate=m.date;m.odo=odo;m.date=today}else S.maint[k]={plate:mine.get(k).plate,model:"",odo,date:today,avg:0,done:Math.floor(odo/MAINT_INT)*MAINT_INT};
     save();render()});
-  $("#mtx").onclick=()=>download(`bao-duong-${today}.xlsx`,[{name:"Bảo dưỡng",rows:[["Mức","Biển số","Dòng xe","Tài xế","ODO","Ngày lấy ODO","Mốc tới","Còn lại (km)"],
-    ...show.map(x=>[MAINT_LV[x.lv],x.e.plate,x.m?.model||"",x.e.names.join(" / "),x.m?.odo??"",x.m?.date??"",x.m?x.target:"",x.m?x.left:""])]}]);
+  $("#mtx").onclick=()=>download(`bao-duong-${today}.xlsx`,[{name:"Bảo dưỡng",rows:[["Mức","Biển số","Dòng xe","Tài xế","ODO","Ngày lấy ODO","Mốc tới","Còn lại (km)","Ngày kế hoạch","Mốc kế hoạch","Chi phí kế hoạch","Xưởng","Ngân sách tháng "+mtMonth],
+    ...show.map(x=>[MAINT_LV[x.lv],x.e.plate,x.m?.model||"",x.e.names.join(" / "),x.m?.odo??"",x.m?.date??"",x.m?x.target:"",x.m?x.left:"",x.m?.plan?.date||"",x.m?.plan?.level||"",x.m?.plan?.cost||"",x.m?.shop||"",budgetOf(x.k)||""])]}]);
 }
 
 /* ---------- giao xe RTO: đối chiếu file xe về tổ và file giao xe hằng ngày của sếp ---------- */
@@ -1344,7 +1427,7 @@ function maintMsg(e,m){
 }
 function renderZaloMaint(){
   const mine=myPlates(),M=S.maint||{};
-  const L=[...mine.entries()].filter(([k])=>M[k]&&maintOf(M[k]).lv!=="g").map(([k,e])=>({k,e,m:M[k],...maintOf(M[k])})).sort((a,b)=>a.left-b.left);
+  const L=[...mine.entries()].filter(([k])=>M[k]&&maintOf(M[k]).lv!=="g").map(([k,e])=>({k,e,m:M[k],...maintOf(M[k])})).sort((a,b)=>hasPriority(b.k,b.m)-hasPriority(a.k,a.m)||a.left-b.left);
   const rows=L.map(x=>{const id=x.e.ids[0];
     return `<tr data-mk="${x.k}"${seen(`m|${x.k}|${x.m.done}`)}><td><span class="tag ${x.lv}">${MAINT_LV[x.lv]}</span>${MARK}</td><td>${esc(x.e.plate)}<br><small>${x.left<=0?"quá "+money(-x.left):"còn "+money(x.left)} km</small></td><td>${esc(x.e.names.join(" / "))}</td><td>${id?esc(S.phones[id]||""):""}${id?contact(id):""}</td><td class="msg" style="white-space:pre-line">${esc(maintMsg(x.e,x.m))}</td><td><button data-mc="${x.k}" class="main">📋 Sao chép</button></td></tr>`}).join("");
   $("#view").innerHTML=zaloSubBar()+`<div class="bar"><span>Xe đã chạy từ ${money(MAINT_WARN)} km kể từ mốc bảo dưỡng trước (còn dưới ${money(MAINT_INT-MAINT_WARN)} km) hoặc đã quá mốc. Tin nhắn soạn sẵn theo ODO mới nhất.</span></div>`
@@ -2077,9 +2160,9 @@ function backupSheets(){
     {name:"Ngoài danh sách",rows:[["Mã SAP","Họ tên","Biển số","Ngày","Doanh số"],...Object.values(S.unknown||{}).map(o=>[o.id,o.ten,o.bks,o.d,o.ds])]},
     {name:"Giao xe tạm",rows:[["Mã lượt","Biển số","Chủ xe","Mã SAP người nhận","Người nhận","Số điện thoại","Từ ngày","Hẹn trả","Đã trả ngày","Lý do"],...(S.loans||[]).map(l=>[String(l.n),l.plate,l.owner,l.tempId,l.temp,l.phone,l.from,l.to,l.back,l.why])]},
     {name:"Phân loại tài xế",rows:[["Mã SAP","Loại","Họ tên","Số điện thoại","Biển số","Depot","Tổ xe","Hợp đồng","Tài khoản"],...Object.entries(S.types||{}).map(([id,x])=>[id,x.t==="rto"?"Car Rent to Own":"Car",x.ten,x.phone,x.bks,x.depot,x.team,x.con,x.acc])]},
-    {name:"Bảo dưỡng",rows:[["Biển số","Dòng xe","ODO","Ngày lấy ODO","ODO tb/ngày","Mốc đã bảo dưỡng","ODO lần trước","Ngày lần trước"],...Object.values(S.maint||{}).map(m=>[m.plate,m.model,m.odo,m.date,m.avg,m.done,m.prev??"",m.prevDate??""])]},
+    {name:"Bảo dưỡng",rows:[["Biển số","Dòng xe","ODO","Ngày lấy ODO","ODO tb/ngày","Mốc đã bảo dưỡng","ODO lần trước","Ngày lần trước","Thêm"],...Object.values(S.maint||{}).map(m=>[m.plate,m.model,m.odo,m.date,m.avg,m.done,m.prev??"",m.prevDate??"",JSON.stringify({plan:m.plan,shop:m.shop,hand:m.hand,doneAt:m.doneAt,mark:m.mark})])]},
     {name:"Đã liên hệ",rows:[["Việc","Ngày đánh dấu"],...Object.entries(S.done||{})]},
-    {name:"Cài đặt",rows:[["Mục","Giá trị"],["Hệ số khoán",S.k],["Mức đạt trong ngày",S.pass??0.5],["Ngày Lễ Tết",S.holidays??HOLIDAYS],["Ngưỡng đỏ %",S.low],["Ngày sao lưu",S.backupAt],["Quy chế công",JSON.stringify(S.policies||[])]]}];
+    {name:"Cài đặt",rows:[["Mục","Giá trị"],["Hệ số khoán",S.k],["Mức đạt trong ngày",S.pass??0.5],["Ngày Lễ Tết",S.holidays??HOLIDAYS],["Ngưỡng đỏ %",S.low],["Ngày sao lưu",S.backupAt],["Quy chế công",JSON.stringify(S.policies||[])],["Ngân sách bảo dưỡng",JSON.stringify(S.budget||{})]]}];
   return sheets;
 }
 const anyDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?v:isoDate(v);
@@ -2095,7 +2178,7 @@ async function readBackup(file){
     if(phoneOf(text(sdt)))o.phones[text(id)]=phoneOf(text(sdt));
   }
   for(const[id,t,ten,phone,bks,depot,team,con,acc]of await rows("Phân loại tài xế"))if(text(id))(o.types??={})[text(id)]={t:/rent/i.test(text(t))?"rto":"car",ten:text(ten),phone:text(phone),bks:text(bks),depot:text(depot),team:text(team),con:text(con),acc:text(acc)};
-  for(const[plate,model,odo,date,avg,done,prev,prevDate]of await rows("Bảo dưỡng"))if(text(plate)&&num(odo))(o.maint??={})[key(plate)]={plate:text(plate),model:text(model),odo:num(odo),date:anyDate(date)||text(date),avg:num(avg),done:num(done),...(num(prev)?{prev:num(prev),prevDate:anyDate(prevDate)||text(prevDate)}:{})};
+  for(const[plate,model,odo,date,avg,done,prev,prevDate,more]of await rows("Bảo dưỡng"))if(text(plate)&&num(odo))(o.maint??={})[key(plate)]={...(()=>{try{return JSON.parse(more||"{}")}catch(e){return {}}})(),plate:text(plate),model:text(model),odo:num(odo),date:anyDate(date)||text(date),avg:num(avg),done:num(done),...(num(prev)?{prev:num(prev),prevDate:anyDate(prevDate)||text(prevDate)}:{})};
   for(const[d,id,ten,bks,ds,cuoc,online,cong]of await rows("Người ngoài theo ngày"))
     if(text(d))((o.others??={})[anyDate(d)||text(d)]??={})[text(id)]={ten:text(ten),bks:text(bks),ds:num(ds),cuoc:num(cuoc),online:text(online),cong:num(cong)};
   if(b.names.includes("Đội xe 1500")){const r=await flFromBook(b);o.fleet={cars:r.cars.map(c=>({...flBlank(),...c})),jobs:(r.jobs||[]).map((j,i)=>({...j,id:j.id||"P"+String(i+1).padStart(5,"0")})),appts:(r.appts||[]).map((a,i)=>({...a,id:a.id||"L"+String(i+1).padStart(5,"0")}))}}
@@ -2117,6 +2200,7 @@ async function readBackup(file){
     if(k==="Mức đạt trong ngày")o.pass=num(v)||0.5;
     if(k==="Ngày Lễ Tết")o.holidays=String(v??"");
     if(k==="Quy chế công"){try{o.policies=JSON.parse(v)}catch(e){}}
+    if(k==="Ngân sách bảo dưỡng"){try{o.budget=JSON.parse(v)}catch(e){}}
     if(k==="Ngưỡng đỏ %")o.low=num(v);
     if(k==="Ngày sao lưu"&&anyDate(v))o.backupAt=anyDate(v);
   }

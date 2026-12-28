@@ -762,8 +762,66 @@ async function monthPlan(b){
   }
   return null;
 }
+/* ---------- đăng kiểm: theo dõi hạn và cảnh báo ---------- */
+const DK_WARN=30;
+let dkF={f:"all",q:""};
+const DK_LV={r:"Quá hạn",y:"Sắp hết hạn",g:"Còn hạn",n:"Chưa có ngày"};
+function dkOf(x,today=new Date().toLocaleDateString("sv")){
+  if(!x?.exp)return {lv:"n"};
+  const left=Math.round((Date.parse(x.exp)-Date.parse(today))/864e5);
+  return {left,lv:left<0?"r":left<=DK_WARN?"y":"g"};
+}
+/* đọc mọi sheet có cột Biển số và cột Ngày hết hạn đăng kiểm; một xe có nhiều dòng thì lấy hạn xa nhất */
+async function loadDk(b,mine){
+  const found={};
+  for(const n of b.names){
+    const rows=Array.from(await b.rows(n),r=>Array.from(r||[],v=>v??""));
+    const isP=c=>["bks","biensoxe","bienso","bsx","bienkiemsoat"].includes(c),isE=c=>/(hethan|han)(dangki|dk$|kiemdinh)/.test(c);
+    const h=rows.slice(0,15).findIndex(r=>{const k=Array.from(r,key);return k.some(isP)&&k.some(isE)});
+    if(h<0)continue;
+    const head=Array.from(rows[h],key),iP=head.findIndex(isP),iE=head.findIndex(isE);
+    for(const r of rows.slice(h+1)){
+      const k=key(r[iP]),exp=flDate(r[iE]);
+      if(mine.has(k)&&exp&&!(found[k]>exp))found[k]=exp;
+    }
+  }
+  for(const[k,exp]of Object.entries(found))(S.dk??={})[k]={plate:mine.get(k).plate,exp};
+  return Object.keys(found).length;
+}
+const dkMsg=(e,x)=>{const o=dkOf(x),ten=e.names[0]||"";return [`Chào anh/chị ${ten}${ten?" ":""}(xe ${e.plate}).`,
+  o.left<0?`Xe ${e.plate} đã hết hạn đăng kiểm từ ngày ${dmyPlain(x.exp)} (quá ${-o.left} ngày).`:`Xe ${e.plate} sẽ hết hạn đăng kiểm ngày ${dmyPlain(x.exp)} (còn ${o.left} ngày).`,
+  "Anh/chị vui lòng sắp xếp đưa xe đi đăng kiểm và báo em biết ngày đi nhé."].join("\n")};
+function dkList(){
+  const D=S.dk||{};
+  return [...myPlates()].map(([k,e])=>({k,e,x:D[k],...dkOf(D[k])}));
+}
+function renderDk(){
+  const L=dkList(),cnt=lv=>L.filter(x=>x.lv===lv).length,q=key(dkF.q),rank={r:0,y:1,g:2,n:3};
+  const show=L.filter(x=>dkF.f==="all"||x.lv===dkF.f).filter(x=>!q||key(x.e.plate+x.e.names.join(" ")).includes(q)).sort((a,b)=>rank[a.lv]-rank[b.lv]||(a.left??1e9)-(b.left??1e9));
+  const rows=show.map(x=>{
+    const id=x.e.ids[0],alert=x.lv==="r"||x.lv==="y";
+    return `<tr><td><span class="tag ${x.lv}">${DK_LV[x.lv]}</span></td><td><b>${esc(x.e.plate)}</b></td><td><div class="stack">${esc(x.e.names.join(" / "))}${id?contact(id):""}</div></td><td><input type="date" data-dk="${x.k}" value="${x.x?.exp||""}"></td><td class="n">${x.lv==="n"?"":x.left<0?`<b class="bad">quá ${-x.left} ngày</b>`:`còn ${x.left} ngày`}</td><td>${alert?`<button data-dkc="${x.k}">📋 Chép tin nhắn</button>`:""}</td></tr>`});
+  $("#view").innerHTML=`<div class="cards">${[["","Xe của anh",L.length],["r","🔴 Quá hạn",cnt("r")],["y",`🟡 Hết hạn trong ${DK_WARN} ngày`,cnt("y")],["g","🟢 Còn hạn",cnt("g")],["","Chưa có ngày",cnt("n")]].map(c=>`<div class="card ${c[0]}">${c[1]}<b>${c[2]}</b></div>`).join("")}</div>
+  <div class="bar">${[["r","🔴 Cảnh báo đỏ: quá hạn","#d93a42","#fff"],["y","🟡 Cảnh báo vàng: sắp hết hạn","#ffd24a","#4a3600"]].map(([k,t,bg,fg])=>`<button data-dkf="${k}" style="background:${bg};color:${fg};font-size:15px;font-weight:700;padding:12px 16px;border:3px solid ${dkF.f===k?"#0d3b40":"transparent"}">${t} (${cnt(k)})</button>`).join("")}</div>
+  <div class="bar">${[["g","Còn hạn"],["n","Chưa có ngày"],["all","Tất cả"]].map(([k,v])=>`<button data-dkf="${k}" class="${k===dkF.f?"on":""}">${v}</button>`).join("")}<input id="dkq" placeholder="Tìm biển số hoặc tài xế" value="${esc(dkF.q)}"><label class="main" style="cursor:pointer;padding:10px 14px;border-radius:10px">📂 Nạp file hạn đăng kiểm<input type="file" id="dkfile" accept=".xlsx" hidden></label><button id="dkx" class="main">Xuất Excel</button></div>
+  <p class="hint2">Cảnh báo vàng khi còn ${DK_WARN} ngày trở xuống. Ngày hết hạn lấy từ file có cột Biển số và Ngày hết hạn đăng kiểm (file pool xe cũng được); anh sửa tay ngay trong ô ngày cũng được. ${show.length} xe đang hiện.</p>`
+  +`<div class="mt">${tableHtml(["Mức","Xe","Tài xế","Hạn đăng kiểm","Còn lại",""],[rows.join("")||`<tr><td colspan="6">Không có xe nào trong mục này.</td></tr>`])}</div>`;
+  paint();
+  const v=$("#view");
+  v.querySelectorAll("[data-dkf]").forEach(b=>b.onclick=()=>{dkF.f=b.dataset.dkf;render()});
+  $("#dkq").oninput=e=>{dkF.q=e.target.value;const p=e.target.selectionStart;render();const i=$("#dkq");i.focus();i.setSelectionRange(p,p)};
+  v.querySelectorAll("[data-dk]").forEach(i=>i.onchange=()=>{const k=i.dataset.dk;if(i.value)(S.dk??={})[k]={plate:myPlates().get(k).plate,exp:i.value};else delete S.dk?.[k];save();render()});
+  v.querySelectorAll("[data-dkc]").forEach(b=>b.onclick=async()=>{const x=L.find(y=>y.k===b.dataset.dkc);try{await navigator.clipboard.writeText(dkMsg(x.e,x.x));b.textContent="✓ Đã chép"}catch(e){prompt("Chép tin nhắn:",dkMsg(x.e,x.x))}});
+  $("#dkfile").onchange=async e=>{const f=e.target.files[0];if(!f)return;say("Đang đọc file...");try{const n=await loadDk(await readBook(f),myPlates());if(!n)throw new Error("Không thấy cột 'Biển số' và 'Ngày hết hạn đăng kiểm' cho xe của anh.");save();render();say(`Đã nạp hạn đăng kiểm cho ${n} xe của anh.`)}catch(err){say("⚠ "+err.message)}e.target.value=""};
+  $("#dkx").onclick=()=>download("han-dang-kiem.xlsx",[{name:"Đăng kiểm",rows:[["Biển số","Tài xế","Ngày hết hạn đăng kiểm","Còn lại (ngày)","Mức"],...show.map(x=>[x.e.plate,x.e.names.join(" / "),x.x?dmyPlain(x.x.exp):"",x.left??"",DK_LV[x.lv]])]}]);
+}
+/* nạp file ở tab Bảo dưỡng: nếu file có hạn đăng kiểm thì lấy luôn */
 async function loadMaint(file,daily){
-  const b=await readBook(file),mine=myPlates();
+  const b=await readBook(file),mine=myPlates(),n=await loadDk(b,mine);
+  const note=n?`\nCập nhật luôn hạn đăng kiểm cho ${n} xe (xem tab Đăng kiểm).`:"";
+  return await loadMaintBook(b,file,mine,daily)+note;
+}
+async function loadMaintBook(b,file,mine,daily){
   if(b.names.some(n=>key(n)==="odo")&&b.names.some(n=>/^filebd/.test(key(n))))return loadBdBook(b,file,mine);
   const planned=await monthPlan(b);if(planned){S.maintFrom=file.name;return planned}
   for(const n of b.names){
@@ -968,7 +1026,7 @@ function renderGiao(){
     {name:"Xe chưa có tài xế",rows:[["Mức","Biển số","Số khung","Dòng xe","Trạng thái cấp 2","Trạng thái cấp 3","Khách nhận"],...free.map(({c,st,to})=>[st.text,c.plate,c.vin,c.model,c.l2,c.l3,to?.name||""])]}]);
 }
 
-const TABS={car:"🚖 Car",rto:"🔑 Car Rent to Own",giao:"🚚 Giao xe RTO",today:"📞 Cần gọi",cc:"🗓 Chấm công",byCar:"🚕 Doanh thu theo xe",byDriver:"👤 Doanh thu theo tài xế",zalo:"💬 Tin nhắn Zalo",maint:"🔧 Bảo dưỡng"};
+const TABS={car:"🚖 Car",rto:"🔑 Car Rent to Own",giao:"🚚 Giao xe RTO",today:"📞 Cần gọi",cc:"🗓 Chấm công",byCar:"🚕 Doanh thu theo xe",byDriver:"👤 Doanh thu theo tài xế",zalo:"💬 Tin nhắn Zalo",maint:"🔧 Bảo dưỡng",dk:"📋 Đăng kiểm"};
 const LV={r:"Viết tờ trình",y:"Gọi nhắc",b:"Cần xem xét",1:"Thiếu hôm nay",g:"Đạt",o:"Nghỉ",t:"RTO"};
 const LV_CLASS={t:"b",1:"y"};
 const shortOf=L=>L.filter(x=>x.short).sort((a,b)=>(b.warn?.rank||0)-(a.warn?.rank||0)||a.ds-b.ds);
@@ -1000,6 +1058,7 @@ function paint(){
   const M=S.maint||{},mleft=Object.entries(M).filter(([k,m])=>maintOf(m).lv!=="g"&&isNew(`m|${k}|${m.done}`)).length;
   badge("zalo",left+mleft);
   badge("maint",mleft);
+  badge("dk",S.dk?dkList().filter(x=>x.lv==="r"||x.lv==="y").length:0);
 }
 function badge(tabKey,n){
   const btn=$(`#tabs [data-t="${tabKey}"]`);if(!btn)return;
@@ -1027,6 +1086,7 @@ function render(){
   if(tab==="car"||tab==="rto")return renderType(tab);
   if(tab==="giao")return renderGiao();
   if(tab==="maint")return renderMaint();
+  if(tab==="dk")return renderDk();
   if(tab==="zalo"&&zaloSub==="maint")return renderZaloMaint();
   if(!dates.length){$("#view").innerHTML=(tab==="zalo"?zaloSubBar():"")+"<p>Nạp file ở ô 1 rồi ô 2 để xem kết quả.</p>";if(tab==="zalo")zaloSubBind();return}
   if(tab==="cc")return renderCC();
@@ -2210,6 +2270,7 @@ function backupSheets(){
     {name:"Giao xe tạm",rows:[["Mã lượt","Biển số","Chủ xe","Mã SAP người nhận","Người nhận","Số điện thoại","Từ ngày","Hẹn trả","Đã trả ngày","Lý do"],...(S.loans||[]).map(l=>[String(l.n),l.plate,l.owner,l.tempId,l.temp,l.phone,l.from,l.to,l.back,l.why])]},
     {name:"Phân loại tài xế",rows:[["Mã SAP","Loại","Họ tên","Số điện thoại","Biển số","Depot","Tổ xe","Hợp đồng","Tài khoản"],...Object.entries(S.types||{}).map(([id,x])=>[id,x.t==="rto"?"Car Rent to Own":"Car",x.ten,x.phone,x.bks,x.depot,x.team,x.con,x.acc])]},
     {name:"Bảo dưỡng",rows:[["Biển số","Dòng xe","ODO","Ngày lấy ODO","ODO tb/ngày","Mốc đã bảo dưỡng","ODO lần trước","Ngày lần trước","Thêm"],...Object.values(S.maint||{}).map(m=>[m.plate,m.model,m.odo,m.date,m.avg,m.done,m.prev??"",m.prevDate??"",JSON.stringify({plan:m.plan,shop:m.shop,hand:m.hand,doneAt:m.doneAt,mark:m.mark})])]},
+    {name:"Đăng kiểm",rows:[["Biển số","Ngày hết hạn"],...Object.values(S.dk||{}).map(x=>[x.plate,x.exp])]},
     {name:"Đã liên hệ",rows:[["Việc","Ngày đánh dấu"],...Object.entries(S.done||{})]},
     {name:"Cài đặt",rows:[["Mục","Giá trị"],["Hệ số khoán",S.k],["Mức đạt trong ngày",S.pass??0.5],["Ngày Lễ Tết",S.holidays??HOLIDAYS],["Ngưỡng đỏ %",S.low],["Ngày sao lưu",S.backupAt],["Quy chế công",JSON.stringify(S.policies||[])],["Ngân sách bảo dưỡng",JSON.stringify(S.budget||{})]]}];
   return sheets;
@@ -2228,6 +2289,7 @@ async function readBackup(file){
   }
   for(const[id,t,ten,phone,bks,depot,team,con,acc]of await rows("Phân loại tài xế"))if(text(id))(o.types??={})[text(id)]={t:/rent/i.test(text(t))?"rto":"car",ten:text(ten),phone:text(phone),bks:text(bks),depot:text(depot),team:text(team),con:text(con),acc:text(acc)};
   for(const[plate,model,odo,date,avg,done,prev,prevDate,more]of await rows("Bảo dưỡng"))if(text(plate)&&num(odo))(o.maint??={})[key(plate)]={...(()=>{try{return JSON.parse(more||"{}")}catch(e){return {}}})(),plate:text(plate),model:text(model),odo:num(odo),date:anyDate(date)||text(date),avg:num(avg),done:num(done),...(num(prev)?{prev:num(prev),prevDate:anyDate(prevDate)||text(prevDate)}:{})};
+  for(const[plate,exp]of await rows("Đăng kiểm"))if(text(plate)&&anyDate(exp))(o.dk??={})[key(plate)]={plate:text(plate),exp:anyDate(exp)};
   for(const[d,id,ten,bks,ds,cuoc,online,cong]of await rows("Người ngoài theo ngày"))
     if(text(d))((o.others??={})[anyDate(d)||text(d)]??={})[text(id)]={ten:text(ten),bks:text(bks),ds:num(ds),cuoc:num(cuoc),online:text(online),cong:num(cong)};
   if(b.names.includes("Đội xe 1500")){const r=await flFromBook(b);o.fleet={cars:r.cars.map(c=>({...flBlank(),...c})),jobs:(r.jobs||[]).map((j,i)=>({...j,id:j.id||"P"+String(i+1).padStart(5,"0")})),appts:(r.appts||[]).map((a,i)=>({...a,id:a.id||"L"+String(i+1).padStart(5,"0")}))}}

@@ -30,4 +30,10 @@ fetch(`https://api.telegram.org/bot${e.BOT_TOKEN}/sendMessage`, {
   body: JSON.stringify(body),
 }).then(async (r) => {
   if (!r.ok) { console.error("Telegram", r.status, await r.text()); process.exit(1); }
+  // ghim bản chốt ý để bot nhớ: tin nhắn tiếp theo được hiểu là nói thêm
+  if (e.STATE === "plan") await fetch(`https://api.telegram.org/bot${e.BOT_TOKEN}/pinChatMessage`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ chat_id: e.CHAT_ID, message_id: (await r.json()).result.message_id, disable_notification: true }),
+  });
 });

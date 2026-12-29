@@ -1026,7 +1026,7 @@ function renderGiao(){
     {name:"Xe chưa có tài xế",rows:[["Mức","Biển số","Số khung","Dòng xe","Trạng thái cấp 2","Trạng thái cấp 3","Khách nhận"],...free.map(({c,st,to})=>[st.text,c.plate,c.vin,c.model,c.l2,c.l3,to?.name||""])]}]);
 }
 
-const TABS={car:"🚖 Car",rto:"🔑 Car Rent to Own",giao:"🚚 Giao xe RTO",today:"📞 Cần gọi",cc:"🗓 Chấm công",byCar:"🚕 Doanh thu theo xe",byDriver:"👤 Doanh thu theo tài xế",zalo:"💬 Tin nhắn Zalo",maint:"🔧 Bảo dưỡng",dk:"📋 Đăng kiểm"};
+const TABS={car:"🚖 Car",rto:"🔑 Car Rent to Own",giao:"🚚 Giao xe RTO",today:"📞 Cần gọi",cc:"🗓 Chấm công",byCar:"🚕 Doanh thu theo xe",byDriver:"👤 Doanh thu theo tài xế",zalo:"💬 Tin nhắn Zalo",maint:"🔧 Bảo dưỡng",dk:"📋 Hạn đăng kiểm"};
 const LV={r:"Viết tờ trình",y:"Gọi nhắc",b:"Cần xem xét",1:"Thiếu hôm nay",g:"Đạt",o:"Nghỉ",t:"RTO"};
 const LV_CLASS={t:"b",1:"y"};
 const shortOf=L=>L.filter(x=>x.short).sort((a,b)=>(b.warn?.rank||0)-(a.warn?.rank||0)||a.ds-b.ds);

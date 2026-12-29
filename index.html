@@ -156,7 +156,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:#f1fafa}.bad{color:#c0392b;
 #acc{margin:0 0 10px}#acc>summary{cursor:pointer;font-weight:700;color:var(--dark);padding:10px 14px;background:#fff;border-radius:12px;border:1px solid var(--line);overflow-wrap:anywhere}
 #acc[open]>summary{margin-bottom:10px}#acc .form[hidden],.bar[hidden]{display:none}#ask{background:#fff3d1;padding:10px 14px;border-radius:12px}
 /* khung chat yêu cầu sửa app */
-#botbtn{position:fixed;right:16px;bottom:16px;z-index:30;border-radius:999px;padding:12px 18px;font-weight:700;box-shadow:0 4px 14px #0004}
+#botbtn{background:#f97316;border-color:#f97316;color:#fff;position:fixed;right:16px;bottom:16px;z-index:30;border-radius:999px;padding:12px 18px;font-weight:700;box-shadow:0 4px 14px #0004}
 #botbox{position:fixed;right:16px;bottom:76px;z-index:30;width:min(360px,calc(100vw - 32px));max-height:min(70vh,560px);display:flex;flex-direction:column;gap:8px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;box-shadow:0 8px 30px #0003}
 #botbox[hidden],body.locked #botbtn,body.locked #botbox{display:none}
 #botlog{overflow:auto;display:flex;flex-direction:column;gap:6px;min-height:90px}#botlog>*{flex:none}
@@ -2484,7 +2484,7 @@ async function botOutline(file){
   }
   return ("Claude sẽ đọc toàn bộ tệp Excel đính kèm. Các sheet:\n"+out.join("\n")).slice(0,3500);
 }
-document.body.insertAdjacentHTML("beforeend",`<button id="botbtn" class="main">💬 Sửa app</button>
+document.body.insertAdjacentHTML("beforeend",`<button id="botbtn" class="main">BOT</button>
 <div id="botbox" hidden><b>Yêu cầu sửa app</b><div id="botlog"></div>
 <textarea id="bottext" maxlength="2000" placeholder="Anh muốn sửa hay thêm gì?"></textarea>
 <button type="button" id="botmic">🎤 Nói</button>

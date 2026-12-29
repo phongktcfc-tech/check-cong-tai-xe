@@ -165,6 +165,8 @@ tr.click{cursor:pointer}tr.click:hover td{background:#f1fafa}.bad{color:#c0392b;
 #botbox textarea{width:100%;height:72px;min-height:56px;flex:none;box-sizing:border-box}
 #botpre{font-size:12px;color:#5b7a80;white-space:pre-wrap;max-height:90px;overflow:auto}
 #botbox small{color:#5b7a80}
+#botpoints{white-space:pre-wrap;margin:6px 0;max-height:120px;overflow:auto}
+#botbox{overflow-y:auto}#botbox>*{flex-shrink:0}#botlog{max-height:180px}
 @media(max-width:760px){#botbtn{bottom:150px}#botbox{bottom:208px;max-height:55vh}}
 body.locked main>*:not(#acc):not(#msg){display:none!important}
 body.locked main{max-width:420px;margin:0 auto;padding-top:32px}
@@ -2486,8 +2488,10 @@ async function botOutline(file){
 document.body.insertAdjacentHTML("beforeend",`<button id="botbtn" class="main">💬 Sửa app</button>
 <div id="botbox" hidden><b>Yêu cầu sửa app</b><div id="botlog"></div>
 <textarea id="bottext" maxlength="2000" placeholder="Anh muốn sửa hay thêm gì?"></textarea>
+<button type="button" id="botmic">🎤 Nói</button>
 <input type="file" id="botfile" accept=".xlsx,image/*,.pdf,.docx"><div id="botpre"></div>
 <small>Đừng gõ tên, số điện thoại, biển số vào ô yêu cầu. Claude đọc nội dung ảnh, PDF, Word, Excel.</small>
+<div id="botask" hidden><b>Em chốt lại, đúng chưa?</b><div id="botpoints"></div><button id="botyes" class="main">✅ Đúng, gửi</button> <button id="botno">✏️ Sửa lại</button></div>
 <button id="botsend" class="main">Gửi</button></div>`);
 const botLog=()=>read(CHAT)||[];
 function botPaint(){
@@ -2495,29 +2499,63 @@ function botPaint(){
   $("#botlog").scrollTop=1e6;
 }
 const botAdd=(t,me)=>{localStorage.setItem(CHAT,JSON.stringify([...botLog(),{t,me}].slice(-30)));botPaint()};
-$("#botbtn").onclick=()=>{$("#botbox").hidden=!$("#botbox").hidden;botPaint()};
+$("#botbtn").onclick=()=>{$("#botbox").hidden=!$("#botbox").hidden;if($("#botbox").hidden)botStop();botPaint()};
 let botNote="";
 $("#botfile").onchange=async e=>{
   botNote="";$("#botpre").textContent="";
   try{botNote=await botOutline(e.target.files[0]);$("#botpre").textContent=botNote?"Claude sẽ nhận:\n"+botNote:""}
   catch(x){$("#botpre").textContent="⚠ Không đọc được file Excel này."}
 };
+/* bấm Gửi: chốt ý trước, người dùng bảo đúng mới gửi thật */
+const botForm=extra=>{const f=new FormData();f.append("text",$("#bottext").value.trim());f.append("outline",botNote);for(const k in extra)f.append(k,extra[k]);const file=$("#botfile").files[0];if(file)f.append("file",file);return f};
+async function botCall(form){
+  if(Date.now()>auth.exp)await token({refresh_token:auth.refresh},"refresh_token");
+  const r=await fetch(BOT_URL,{method:"POST",headers:{apikey:SBKEY,Authorization:"Bearer "+auth.access},body:form});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.error||"Lỗi "+r.status);
+  return j;
+}
+const botReset=()=>{$("#botask").hidden=true;$("#botsend").hidden=false};
+$("#bottext").addEventListener("input",botReset);
+$("#botfile").addEventListener("change",botReset);
 $("#botsend").onclick=async()=>{
-  const text=$("#bottext").value.trim(),file=$("#botfile").files[0],btn=$("#botsend");
-  if(!text)return $("#bottext").focus();
+  const file=$("#botfile").files[0],btn=$("#botsend");
+  if(!$("#bottext").value.trim())return $("#bottext").focus();
   if(file&&file.size>10e6)return botAdd("⚠ File lớn quá 10 MB.");
   if(!auth)return botAdd("⚠ Anh đăng nhập trước đã.");
-  btn.disabled=true;btn.textContent="Đang gửi...";
+  botStop();btn.disabled=true;btn.textContent="Đang chốt ý...";
   try{
-    if(Date.now()>auth.exp)await token({refresh_token:auth.refresh},"refresh_token");
-    const f=new FormData();f.append("text",text);f.append("outline",botNote);if(file)f.append("file",file);
-    const r=await fetch(BOT_URL,{method:"POST",headers:{apikey:SBKEY,Authorization:"Bearer "+auth.access},body:f});
-    const j=await r.json().catch(()=>({}));
-    if(!r.ok)throw new Error(j.error||"Lỗi "+r.status);
-    botAdd(text+(file?"\n📎 "+file.name:""),1);botAdd(j.message);
-    $("#bottext").value="";$("#botfile").value="";$("#botpre").textContent="";botNote="";
+    const j=await botCall(botForm({step:"summary"}));
+    if(!j.points)throw new Error("Máy chủ chưa chốt được ý.");
+    $("#botpoints").textContent=j.points;$("#botask").hidden=false;btn.hidden=true;
   }catch(x){botAdd("⚠ Chưa gửi được: "+x.message)}
   btn.disabled=false;btn.textContent="Gửi";
+};
+$("#botno").onclick=()=>{botReset();$("#bottext").focus()};
+$("#botyes").onclick=async()=>{
+  const btn=$("#botyes"),text=$("#bottext").value.trim(),file=$("#botfile").files[0],points=$("#botpoints").textContent;
+  btn.disabled=true;btn.textContent="Đang gửi...";
+  try{
+    const j=await botCall(botForm({points}));
+    botAdd(points+(file?"\n📎 "+file.name:""),1);botAdd(j.message);
+    $("#bottext").value="";$("#botfile").value="";$("#botpre").textContent="";botNote="";botReset();
+  }catch(x){botAdd("⚠ Chưa gửi được: "+x.message)}
+  btn.disabled=false;btn.textContent="✅ Đúng, gửi";
+};
+/* nói thay gõ: nhận dạng giọng nói có sẵn của trình duyệt */
+const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+let ear=null;
+function botStop(){if(ear){ear.onresult=null;ear.stop();ear=null}$("#botmic").textContent="🎤 Nói"}
+$("#botmic").hidden=!Speech;
+$("#botmic").onclick=()=>{
+  if(ear)return botStop();
+  ear=new Speech();ear.lang="vi-VN";ear.continuous=true;
+  ear.onresult=e=>{
+    for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal){const t=$("#bottext");t.value=(t.value+" "+e.results[i][0].transcript.trim()).trim().slice(0,2000);botReset()}
+  };
+  ear.onerror=e=>{if(e.error!=="no-speech"&&e.error!=="aborted")botAdd(e.error==="not-allowed"?"⚠ Anh cho phép dùng micro rồi bấm Nói lại.":"⚠ Chưa nghe được, thử lại hoặc gõ chữ.")};
+  ear.onend=()=>{ear=null;$("#botmic").textContent="🎤 Nói"};
+  ear.start();$("#botmic").textContent="⏹ Dừng nói";
 };
 paintAccount();
 setTimeout(syncNow,0);

@@ -57,6 +57,7 @@ khung chat gửi yêu cầu cho bot (id botbtn, botbox) ở góc dưới bên ph
 - Dữ liệu nằm trong biến `S`, lưu ở trình duyệt và đồng bộ lên tài khoản. Không đổi tên hay kiểu của trường đang có. Trường
   mới phải chạy được khi người dùng cũ chưa có nó, và phải thêm vào cả sao lưu lẫn khôi phục Excel.
 - Đổi màu hay kích thước một nút thì viết CSS riêng cho nút đó, đừng sửa class dùng chung như `main`.
+- Chữ nằm trong chuỗi JavaScript đặt giữa "..." thì không chèn thêm dấu " bên trong, sẽ hỏng cả app. Bỏ dấu ngoặc hoặc dùng “ ”.
 - Đổi tên hiển thị thì đổi ở mọi chỗ người dùng nhìn thấy tên cũ, không đổi khoá bên trong.
 - Xem cả hai cỡ màn hình: điện thoại (dưới 760px, bảng thành thẻ, thanh tab ở đáy) và máy tính.
 

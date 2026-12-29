@@ -92,31 +92,58 @@ jobs:
             Sau đó thêm đúng một dòng cuối để hệ thống chụp ảnh chỗ vừa sửa: "CHUP: tab=<khoá tab>" (khoá trong CLAUDE.md).
             Nếu phải bấm một nút mới thấy chỗ sửa thì ghi thêm bộ chọn CSS của nút: "CHUP: tab=maint; bam=#botbtn".
 
-      # mở app bằng dữ liệu giả, so bản cũ với bản mới; trục trặc khi chụp thì vẫn cho duyệt, chỉ thiếu ảnh
+      # mở app bằng dữ liệu giả, so bản cũ với bản mới
       - name: Mở thử app và chụp ảnh
+        id: kiem
         if: github.event.action == 'bot-request'
         env:
           BOT_TOKEN: ''
           OUT: ${{ runner.temp }}/anh
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
           EXEC_FILE: ${{ steps.claude.outputs.execution_file }}
-        run: |
-          if [ -z "$(git status --porcelain --untracked-files=no)" ]; then exit 0; fi
-          if ! git diff --quiet -- .github CLAUDE.md; then echo "Không được sửa .github hay CLAUDE.md"; exit 1; fi
-          node .github/check.js
-          npm i --prefix "$RUNNER_TEMP/pw" --ignore-scripts --no-audit --no-fund --silent playwright-core@1.66.1 \
-            && timeout 240 node .github/shot.js || echo "::warning::Không chụp được ảnh"
+        run: bash .github/kiem.sh
+
+      # chỉ chạy khi bản sửa bị lỗi, nên bình thường không tốn thêm lượt dùng
+      - name: Claude tự sửa lỗi
+        if: steps.kiem.outputs.loi != ''
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }}
+          claude_args: '--allowedTools "Read,Edit,Glob,Grep" --disallowedTools "Bash,Write,WebFetch,WebSearch" --max-turns 20'
+          prompt: |
+            index.html vừa được sửa theo yêu cầu dưới đây nhưng bị lỗi khi chạy thử. Hãy sửa đúng lỗi đó, vẫn giữ yêu cầu,
+            không đổi gì khác, không sửa CLAUDE.md và thư mục .github.
+            <yeu_cau>
+            ${{ github.event.client_payload.text }}
+            </yeu_cau>
+            <loi>
+            ${{ steps.kiem.outputs.loi }}
+            </loi>
+
+      - name: Mở thử lại sau khi tự sửa
+        id: kiem2
+        if: steps.kiem.outputs.loi != ''
+        env:
+          BOT_TOKEN: ''
+          OUT: ${{ runner.temp }}/anh
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+          EXEC_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: bash .github/kiem.sh
 
       - name: Kiểm tra và đưa lên nhánh chờ duyệt
         id: push
         if: github.event.action == 'bot-request'
+        env:
+          LOI: ${{ steps.kiem.outputs.loi != '' && steps.kiem2.outputs.loi || '' }}
         run: |
           if [ -z "$(git status --porcelain --untracked-files=no)" ]; then
             echo "state=none" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if ! git diff --quiet -- .github CLAUDE.md; then echo "Không được sửa .github hay CLAUDE.md"; exit 1; fi
-          if jq -e '.errors | length > 0' "$RUNNER_TEMP/anh/ketqua.json" 2>/dev/null; then
+          if [ -n "$LOI" ]; then
             echo "state=err" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -139,7 +166,7 @@ jobs:
           REQ: ${{ github.event.client_payload.text }}
           MSG_ID: ${{ github.event.client_payload.msg_id }}
           SHA: ${{ steps.push.outputs.sha }}
-          EXEC_FILE: ${{ steps.chot.outputs.execution_file || steps.claude.outputs.execution_file }}
+          EXEC_FILE: ${{ steps.chot.outputs.execution_file || format('{0}/lan1.json', runner.temp) }}
           DIFF_URL: ${{ github.server_url }}/${{ github.repository }}/compare/main...bot/${{ github.run_id }}
           SHOTS: ${{ runner.temp }}/anh
         run: node .github/notify.js

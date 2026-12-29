@@ -155,6 +155,17 @@ tr.click{cursor:pointer}tr.click:hover td{background:#f1fafa}.bad{color:#c0392b;
 @media(max-width:760px){.form{grid-template-columns:1fr}.form input{font-size:16px}}
 #acc{margin:0 0 10px}#acc>summary{cursor:pointer;font-weight:700;color:var(--dark);padding:10px 14px;background:#fff;border-radius:12px;border:1px solid var(--line);overflow-wrap:anywhere}
 #acc[open]>summary{margin-bottom:10px}#acc .form[hidden],.bar[hidden]{display:none}#ask{background:#fff3d1;padding:10px 14px;border-radius:12px}
+/* khung chat yêu cầu sửa app */
+#botbtn{position:fixed;right:16px;bottom:16px;z-index:30;border-radius:999px;padding:12px 18px;font-weight:700;box-shadow:0 4px 14px #0004}
+#botbox{position:fixed;right:16px;bottom:76px;z-index:30;width:min(360px,calc(100vw - 32px));max-height:min(70vh,560px);display:flex;flex-direction:column;gap:8px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;box-shadow:0 8px 30px #0003}
+#botbox[hidden],body.locked #botbtn,body.locked #botbox{display:none}
+#botlog{overflow:auto;display:flex;flex-direction:column;gap:6px;min-height:90px}#botlog>*{flex:none}
+#botlog div{white-space:pre-wrap;overflow-wrap:anywhere;padding:7px 10px;border-radius:10px;background:#eef2f2;font-size:13px}
+#botlog div.me{background:#e3f2f1;align-self:flex-end}
+#botbox textarea{width:100%;height:72px;min-height:56px;flex:none;box-sizing:border-box}
+#botpre{font-size:12px;color:#5b7a80;white-space:pre-wrap;max-height:90px;overflow:auto}
+#botbox small{color:#5b7a80}
+@media(max-width:760px){#botbtn{bottom:150px}#botbox{bottom:208px;max-height:55vh}}
 body.locked main>*:not(#acc):not(#msg){display:none!important}
 body.locked main{max-width:420px;margin:0 auto;padding-top:32px}
 body.locked #acc>summary{display:none}
@@ -2454,9 +2465,60 @@ $("#logout").onclick=async()=>{
   await syncNow();
   const safe=!hasData()||(sync.uid===auth?.uid&&sync.finger===finger());
   if(!confirm(safe?"Đăng xuất và xoá dữ liệu khỏi máy này? Dữ liệu vẫn còn trên tài khoản.":"⚠ Có dữ liệu CHƯA đưa lên tài khoản. Đăng xuất sẽ mất phần đó. Vẫn đăng xuất?"))return;
-  clearTimeout(timer);[KEY,AUTH,SYNC].forEach(k=>localStorage.removeItem(k));qcWipe();auth=null;location.reload()};
+  clearTimeout(timer);[KEY,AUTH,SYNC,CHAT].forEach(k=>localStorage.removeItem(k));qcWipe();auth=null;location.reload()};
 addEventListener("online",()=>syncNow());
 addEventListener("visibilitychange",()=>{if(!document.hidden)syncNow()});
+/* ---------- chat yêu cầu sửa app: gửi cho bot, chủ app duyệt trên Telegram ---------- */
+const BOT_URL=SB+"/functions/v1/telegram-bot?app",CHAT="checkcong.chat";
+/* chỉ lấy tên sheet và tên cột, không lấy dữ liệu */
+async function botOutline(file){
+  if(!file)return "";
+  if(!/\.xlsx$/i.test(file.name))return "Có 1 tệp đính kèm gửi riêng cho chủ app (Claude không xem được).";
+  const b=await readBook(file),out=[];
+  for(const n of b.names.slice(0,12)){
+    const rows=Array.from(await b.rows(n)).slice(0,15).map(r=>Array.from(r||[],v=>String(v??"").trim()));
+    const head=rows.find(r=>r.filter(c=>c&&isNaN(+c)).length>=3)||[];
+    const cols=head.filter(c=>c&&!/\d{6,}|\d{2}[A-Z]-?\d{3}|@/i.test(c)).slice(0,60).map(c=>c.replace(/\s+/g," ").slice(0,40));
+    out.push(`Sheet "${n.slice(0,30)}": ${cols.join(" | ")||"(không thấy dòng tên cột)"}`);
+  }
+  return ("Tệp Excel đính kèm (chỉ tên sheet và cột):\n"+out.join("\n")).slice(0,3500);
+}
+document.body.insertAdjacentHTML("beforeend",`<button id="botbtn" class="main">💬 Sửa app</button>
+<div id="botbox" hidden><b>Yêu cầu sửa app</b><div id="botlog"></div>
+<textarea id="bottext" maxlength="2000" placeholder="Anh muốn sửa hay thêm gì?"></textarea>
+<input type="file" id="botfile" accept=".xlsx,image/*,.pdf,.docx"><div id="botpre"></div>
+<small>Đừng ghi tên, số điện thoại, biển số. File gốc chỉ gửi riêng cho chủ app.</small>
+<button id="botsend" class="main">Gửi</button></div>`);
+const botLog=()=>read(CHAT)||[];
+function botPaint(){
+  $("#botlog").innerHTML=botLog().map(m=>`<div class="${m.me?"me":""}">${esc(m.t)}</div>`).join("")||"<small>Gửi yêu cầu ở đây. Kết quả và nút Duyệt nằm trên Telegram của chủ app.</small>";
+  $("#botlog").scrollTop=1e6;
+}
+const botAdd=(t,me)=>{localStorage.setItem(CHAT,JSON.stringify([...botLog(),{t,me}].slice(-30)));botPaint()};
+$("#botbtn").onclick=()=>{$("#botbox").hidden=!$("#botbox").hidden;botPaint()};
+let botNote="";
+$("#botfile").onchange=async e=>{
+  botNote="";$("#botpre").textContent="";
+  try{botNote=await botOutline(e.target.files[0]);$("#botpre").textContent=botNote?"Claude sẽ nhận:\n"+botNote:""}
+  catch(x){$("#botpre").textContent="⚠ Không đọc được file Excel này."}
+};
+$("#botsend").onclick=async()=>{
+  const text=$("#bottext").value.trim(),file=$("#botfile").files[0],btn=$("#botsend");
+  if(!text)return $("#bottext").focus();
+  if(file&&file.size>10e6)return botAdd("⚠ File lớn quá 10 MB.");
+  if(!auth)return botAdd("⚠ Anh đăng nhập trước đã.");
+  btn.disabled=true;btn.textContent="Đang gửi...";
+  try{
+    if(Date.now()>auth.exp)await token({refresh_token:auth.refresh},"refresh_token");
+    const f=new FormData();f.append("text",text);f.append("outline",botNote);if(file)f.append("file",file);
+    const r=await fetch(BOT_URL,{method:"POST",headers:{apikey:SBKEY,Authorization:"Bearer "+auth.access},body:f});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(j.error||"Lỗi "+r.status);
+    botAdd(text+(file?"\n📎 "+file.name:""),1);botAdd(j.message);
+    $("#bottext").value="";$("#botfile").value="";$("#botpre").textContent="";botNote="";
+  }catch(x){botAdd("⚠ Chưa gửi được: "+x.message)}
+  btn.disabled=false;btn.textContent="Gửi";
+};
 paintAccount();
 setTimeout(syncNow,0);
 $("#reset").onclick=()=>{if(confirm("Xoá danh sách, số liệu các ngày, số điện thoại và báo cáo xe đã lưu?")){localStorage.removeItem(KEY);localStorage.removeItem("checkcong.sync");qcWipe();location.reload()}};

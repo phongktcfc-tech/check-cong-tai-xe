@@ -1,0 +1,66 @@
+name: Bot sửa app
+on:
+  repository_dispatch:
+    types: [bot-request]
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  sua:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      RUN_ID: ${{ github.run_id }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Claude sửa code
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }}
+          claude_args: '--allowedTools "Read,Edit,Glob,Grep" --disallowedTools "Bash,Write,WebFetch,WebSearch" --max-turns 40'
+          prompt: |
+            Ứng dụng quản lý đội xe nằm trong một file duy nhất index.html (HTML + JavaScript thuần).
+            Người chủ app yêu cầu qua Telegram:
+            <yeu_cau>
+            ${{ github.event.client_payload.text }}
+            </yeu_cau>
+            Hãy sửa đúng yêu cầu đó, giữ thay đổi nhỏ gọn, giữ tương thích dữ liệu đã lưu (biến S và file sao lưu).
+            Chỉ sửa file của ứng dụng, không sửa gì trong thư mục .github.
+            Kho này công khai: không thêm tên người, số điện thoại, biển số, khoá hay mật khẩu vào code.
+            Nếu yêu cầu không rõ hoặc không nên làm thì đừng sửa, chỉ giải thích.
+            Câu trả lời cuối cùng: vài dòng tiếng Việt dễ hiểu, nói đã sửa gì và cần kiểm tra ở đâu.
+
+      - name: Kiểm tra và đưa lên nhánh chờ duyệt
+        id: push
+        run: |
+          if [ -z "$(git status --porcelain --untracked-files=no)" ]; then
+            echo "state=none" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git diff --quiet -- .github; then echo "Không được sửa .github"; exit 1; fi
+          node .github/check.js
+          git config user.name "telegram-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git checkout -b "bot/$RUN_ID"
+          git commit -am "Bot sửa theo yêu cầu ($RUN_ID)"
+          git push origin "bot/$RUN_ID"
+          echo "state=ok" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Báo về Telegram
+        if: always()
+        env:
+          STATE: ${{ steps.push.outputs.state || 'fail' }}
+          SHA: ${{ steps.push.outputs.sha }}
+          EXEC_FILE: ${{ steps.claude.outputs.execution_file }}
+          DIFF_URL: ${{ github.server_url }}/${{ github.repository }}/compare/main...bot/${{ github.run_id }}
+        run: node .github/notify.js

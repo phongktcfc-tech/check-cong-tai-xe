@@ -7,7 +7,14 @@ try {
   summary = log.filter((x) => x.type === "result").pop()?.result ?? "";
 } catch {}
 const body = { chat_id: e.CHAT_ID, text: "" };
-if (e.STATE === "none") body.text = `Claude không sửa gì.\n\n${summary}`;
+if (e.STATE === "plan") {
+  body.text = `📝 Yêu cầu:\n${e.REQ}\n\nEm chốt lại:\n${summary.slice(0, 1500)}\n\nĐúng chưa anh?`;
+  body.reply_markup = { inline_keyboard: [[
+    { text: "✅ Đúng, sửa đi", callback_data: "go" },
+    { text: "❌ Chưa đúng", callback_data: "skip" },
+  ]] };
+  if (e.MSG_ID) body.reply_parameters = { message_id: Number(e.MSG_ID), allow_sending_without_reply: true };
+} else if (e.STATE === "none") body.text = `Claude không sửa gì.\n\n${summary}`;
 else if (e.STATE !== "ok") body.text = `⚠ Claude chưa sửa được. Chi tiết: ${e.RUN_URL}`;
 else {
   body.text = `Claude đã sửa xong:\n\n${summary.slice(0, 3000)}\n\nXem thay đổi: ${e.DIFF_URL}`;
